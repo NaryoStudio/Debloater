@@ -95,7 +95,7 @@ class MainActivity : Activity() {
     private var detailRefresh: (() -> Unit)? = null
     private var pendingLogExport: String? = null
     private val loggedOperations = setOf("shell", "freeze", "unfreeze", "disable", "enable",
-        "uninstall", "restore", "force-stop", "background-restrict", "background-reset")
+        "uninstall", "restore", "force-stop", "background-restrict", "background-reset", "system-logs", "app-logs", "exit-history")
     private var terminalRefresh: (() -> Unit)? = null
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
@@ -664,6 +664,7 @@ class MainActivity : Activity() {
                 }
             }
             val diagnostics = group(R.string.diagnostics_group)
+            row(diagnostics, R.string.system_records) { showSystemRecords(name) }
             row(diagnostics, R.string.operation_history) { showOperationHistory(name) }
             row(diagnostics, R.string.technical_details) {
                 val options = mutableListOf(
@@ -684,6 +685,86 @@ class MainActivity : Activity() {
             it.setLayout(MATCH_PARENT, MATCH_PARENT)
             fitSystemAreas(it, layout, 16, 8)
         }
+    }
+
+    private fun showSystemRecords(name: String) {
+        val dialog = Dialog(this, if (nightMode) android.R.style.Theme_Material_NoActionBar
+            else android.R.style.Theme_Material_Light_NoActionBar)
+        val layout = column().apply {
+            setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
+        }
+        layout.addView(pageHeader(getString(R.string.system_records)) { dialog.dismiss() })
+        layout.addView(label(name, 14f).apply { setTextIsSelectable(true) })
+        layout.addView(label(getString(R.string.system_records_scope), 13f).apply { setPadding(0, dp(8), 0, dp(8)) })
+        val modes = listOf("system-logs" to R.string.system_events,
+            "app-logs" to R.string.app_log_output, "exit-history" to R.string.exit_history)
+        val mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                modes.map { getString(it.second) })
+            minimumHeight = dp(48)
+            contentDescription = getString(R.string.log_source)
+        }
+        layout.addView(mode)
+        val info = label(getString(R.string.system_records_initial), 13f)
+        layout.addView(info)
+        val output = label("", 13f).apply {
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+        }
+        layout.addView(ScrollView(this).apply { addView(output) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val controls = LinearLayout(this)
+        val refresh = action(getString(R.string.refresh)) {}
+        val copy = action(getString(R.string.copy_log)) {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                .setPrimaryClip(android.content.ClipData.newPlainText(name, output.text))
+            android.widget.Toast.makeText(this, R.string.log_copied, android.widget.Toast.LENGTH_SHORT).show()
+        }.apply { isEnabled = false }
+        controls.addView(refresh, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        layout.addView(controls)
+        fun read() {
+            if (!refresh.isEnabled) return
+            val selected = modes[mode.selectedItemPosition]
+            refresh.isEnabled = false
+            mode.isEnabled = false
+            copy.isEnabled = false
+            info.text = getString(R.string.reading_system_records)
+            run(selected.first, name, failed = { error ->
+                if (dialog.isShowing) {
+                    output.text = error
+                    info.text = getString(R.string.operation_incomplete)
+                    refresh.isEnabled = true
+                    mode.isEnabled = true
+                    copy.isEnabled = true
+                }
+            }) { result ->
+                if (!dialog.isShowing) return@run
+                val at = DateFormat.getTimeFormat(this).format(Date())
+                info.text = getString(R.string.system_records_at, at, result.getInt("user"), result.getInt("exit"))
+                val text = result.getString("output").orEmpty().ifBlank { getString(R.string.system_logs_empty) }
+                output.text = listOf(text.take(30_000),
+                    if (result.getBoolean("truncated") || text.length > 30_000) getString(R.string.output_truncated) else "",
+                    if (result.getBoolean("timedOut")) getString(R.string.execution_timeout) else "")
+                    .filter { it.isNotBlank() }.joinToString("\n")
+                refresh.isEnabled = true
+                mode.isEnabled = true
+                copy.isEnabled = true
+            }
+        }
+        refresh.setOnClickListener { read() }
+        mode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (dialog.isShowing) read()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+        }
+        dialog.setContentView(layout)
+        dialog.show()
+        dialog.window?.let {
+            it.setLayout(MATCH_PARENT, MATCH_PARENT)
+            fitSystemAreas(it, layout, 16, 8)
+        }
+        read()
     }
 
     private fun rootUninstall(name: String) {
@@ -811,6 +892,9 @@ class MainActivity : Activity() {
                 "uninstall" -> R.string.uninstall
                 "root-uninstall" -> R.string.root_uninstall
                 "shell" -> R.string.shell_log
+                "system-logs" -> R.string.system_events
+                "app-logs" -> R.string.app_log_output
+                "exit-history" -> R.string.exit_history
                 "background-restrict" -> R.string.restrict_background
                 "background-reset" -> R.string.reset_background
                 "force-stop" -> R.string.force_stop
@@ -957,7 +1041,7 @@ class MainActivity : Activity() {
             connect()
             return
         }
-        val mutation = operation in loggedOperations && operation != "shell"
+        val mutation = operation in loggedOperations && operation !in setOf("shell", "system-logs", "app-logs", "exit-history")
         if (mutation && (packageBusy || rootBusy)) {
             showResult(getString(R.string.operation_incomplete), getString(R.string.operation_busy))
             return

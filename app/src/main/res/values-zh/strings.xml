@@ -150,4 +150,18 @@
     <string name="update_available">发现新版本 %1$s</string>
     <string name="update_asset_missing">发现新版本，但 APK 尚未上传，请稍后重试。</string>
     <string name="update_check_failed">检查更新失败，请检查网络后重试。%1$s</string>
+    <string name="system_records">系统记录</string>
+    <string name="system_events">系统事件片段</string>
+    <string name="app_log_output">应用日志（UID）</string>
+    <string name="exit_history">进程退出记录</string>
+    <string name="system_records_scope">通过 Shizuku 查询系统当前保留的记录。系统事件按包名筛选，应用日志按 UID 筛选（共享 UID 时可能含其他应用）。退出记录可能包含同包名其他用户的数据。每次查询快照会存入最近 50 条本地记录。</string>
+    <string name="system_logs_empty">当前缓存中没有匹配记录。记录可能已被系统清理，或当前权限无法读取。</string>
+    <string name="app_uid_unavailable">无法读取此应用在当前用户下的 UID，请确认应用已安装。</string>
+    <string name="exit_history_requires_30">进程退出记录需要 Android 11 或更高版本。</string>
+    <string name="log_source">日志来源</string>
+    <string name="system_records_initial">选择来源后点击刷新。</string>
+    <string name="copy_log">复制日志</string>
+    <string name="log_copied">日志已复制</string>
+    <string name="reading_system_records">正在读取系统记录…</string>
+    <string name="system_records_at">读取于 %1$s · 用户 %2$d · 退出码 %3$d</string>
 </resources>

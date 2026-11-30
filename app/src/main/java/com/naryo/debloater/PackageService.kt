@@ -67,6 +67,32 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
             }
             "system" -> listOf("pm", "list", "packages", "-s", "--user", userId)
             "list" -> listOf("pm", "list", "packages", "-u", "--user", userId)
+            "system-logs" -> {
+                val result = run("logcat", "-b", "system", "-b", "events", "-b", "crash", "-d", "-t", "1000", "-v", "threadtime")
+                if (result.getInt("exit") == 0) {
+                    val pattern = Regex("(?<![A-Za-z0-9_.])" + Regex.escape(packageName) + "(?![A-Za-z0-9_.])")
+                    val matched = result.getString("output").orEmpty().lineSequence().filter { pattern.containsMatchIn(it) }.toList()
+                    result.putString("output", matched.takeLast(500).joinToString("\n").ifBlank { localized.getString(R.string.system_logs_empty) })
+                    result.putString("stdout", result.getString("output"))
+                    result.putBoolean("truncated", result.getBoolean("truncated") || matched.size > 500)
+                }
+                return result.apply { putInt("user", user) }
+            }
+            "app-logs" -> {
+                val packages = run("pm", "list", "packages", "-U", "--user", userId, packageName)
+                val line = packages.getString("output").orEmpty().lineSequence()
+                    .firstOrNull { it.startsWith("package:$packageName ") }
+                val uid = line?.let { Regex("\\buid:(\\d+)\\b").find(it)?.groupValues?.get(1) }
+                check(packages.getInt("exit") == 0 && uid != null) { localized.getString(R.string.app_uid_unavailable) }
+                return run("logcat", "--uid=$uid", "-d", "-t", "500", "-v", "threadtime").apply {
+                    putInt("user", user)
+                    if (getInt("exit") == 0 && getString("output").isNullOrBlank()) putString("output", localized.getString(R.string.system_logs_empty))
+                }
+            }
+            "exit-history" -> {
+                check(android.os.Build.VERSION.SDK_INT >= 30) { localized.getString(R.string.exit_history_requires_30) }
+                return run("dumpsys", "activity", "exit-info", packageName).apply { putInt("user", user) }
+            }
             "details" -> listOf("dumpsys", "package", packageName)
             "path" -> listOf("pm", "path", "--user", userId, packageName)
             "freeze", "unfreeze" -> {

@@ -150,4 +150,18 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_asset_missing">A new release is available, but the APK has not been uploaded yet. Try again later.</string>
     <string name="update_check_failed">Unable to check for updates. Check your connection and try again. %1$s</string>
+    <string name="system_records">System records</string>
+    <string name="system_events">System event excerpts</string>
+    <string name="app_log_output">App logs (UID)</string>
+    <string name="exit_history">Process exit history</string>
+    <string name="system_records_scope">Read currently retained records through Shizuku. System events match the package; app logs match its UID, which may be shared. Exit history may include the same package in other Android users. Each snapshot is saved in the latest 50 local entries.</string>
+    <string name="system_logs_empty">No matching records in the current buffers. Records may have been cleared or may be inaccessible with current permissions.</string>
+    <string name="app_uid_unavailable">Unable to resolve the app UID for the current user. Check that the app is installed.</string>
+    <string name="exit_history_requires_30">Process exit history requires Android 11 or later.</string>
+    <string name="log_source">Log source</string>
+    <string name="system_records_initial">Choose a source and refresh.</string>
+    <string name="copy_log">Copy log</string>
+    <string name="log_copied">Log copied</string>
+    <string name="reading_system_records">Reading system records…</string>
+    <string name="system_records_at">Read at %1$s · User %2$d · Exit code %3$d</string>
 </resources>

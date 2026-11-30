@@ -14,6 +14,7 @@ Debloater 是一款通过 Shizuku 管理 Android 应用的免 Root 工具。应�
 - 支持按应用、Shell 和执行结果筛选，以及导出 JSON 或清空全部记录。Shell 命令历史在重启后可继续调用。
 - 进阶工具移至侧边栏，经「进阶工具 → ADB Shell 终端」进入三级终端页面。输入区固定在底部，返回可回到工具页。已移除重复的手动包名入口，进阶工具同时提供 Shell 日志入口。
 - 统一二级页面的返回导航与列表样式。侧边栏新增「检查更新」，查看 GitHub 正式版更新说明并通过系统浏览器下载 APK。
+- 应用详情的「系统记录」三级页面支持系统事件片段、按 UID 筛选的应用日志及进程退出记录（Android 11+）。每次读取快照存入最近 50 条操作记录。结果受系统缓存和读取权限限制，共享 UID 的日志可能包含其他应用，退出记录可能包含其他 Android 用户。
 - 本分支为 0.9.2-preview.1。Root 与 Shizuku 功能需要在已授权的真机上验证。
 
 ### v0.9.1 更新内容
@@ -58,6 +59,7 @@ Debloater is a rootless Android app-management tool powered by Shizuku. Its pack
 - Filter by app, Shell, or result, export JSON, or clear all history. Shell command recall persists across restarts.
 - Advanced tools now lives in the drawer. Open Advanced tools → ADB Shell terminal to reach the terminal page, whose input stays at the bottom and whose Back button returns to tools. The duplicate manual package entry is removed, and tools also links to Shell logs.
 - Secondary pages share the same back navigation and list style. Check for updates in the drawer to view GitHub release notes and download an APK through the system browser.
+- System records in app details opens a third-level page for package-matched system events, UID-filtered app logs, and process exit history (Android 11+). Snapshots enter the same latest-50 history. Availability depends on system buffers and permissions. Shared UIDs can include other apps, and exit history can include other Android users.
 - This branch is 0.9.2-preview.1. Root and Shizuku flows require verification on an authorized device.
 
 ### What's new in v0.9.1
