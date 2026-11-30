@@ -6,8 +6,6 @@ import java.util.Locale
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 internal val packageNamePattern = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
@@ -94,7 +92,19 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
             }
             "force-stop" -> listOf("am", "force-stop", "--user", userId, packageName)
             "disable" -> listOf("pm", "disable-user", "--user", userId, packageName)
-            "uninstall" -> listOf("pm", "uninstall", "--user", userId, packageName)
+            "uninstall" -> {
+                check(user == expectedUser) { localized.getString(R.string.user_changed) }
+                val result = run("pm", "uninstall", "--user", userId, packageName)
+                val state = run("pm", "list", "packages", "--user", userId, packageName)
+                val installed = state.getString("output").orEmpty().lineSequence().any { it.trim() == "package:$packageName" }
+                return result.apply {
+                    putInt("user", user)
+                    val verified = getInt("exit") == 0 && state.getInt("exit") == 0 && !installed &&
+                        !state.getBoolean("truncated") && getString("output").orEmpty().lineSequence().any { it.trim() == "Success" }
+                    putBoolean("verified", verified)
+                    putString("verification", localized.getString(if (verified) R.string.root_verified else R.string.root_unverified))
+                }
+            }
             "restore" -> listOf("cmd", "package", "install-existing", "--user", userId, packageName)
             "enable" -> listOf("pm", "enable", "--user", userId, packageName)
             else -> error(localized.getString(R.string.unknown_operation))
@@ -133,32 +143,5 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
         }
     }
 
-    private fun run(vararg command: String): Bundle {
-        val process = ProcessBuilder(command.toList()).redirectErrorStream(true).start()
-        process.outputStream.close()
-        val output = StringBuffer()
-        val reader = thread(isDaemon = true) {
-            runCatching {
-                process.inputStream.bufferedReader().use {
-                    val buffer = CharArray(4096)
-                    while (true) {
-                        val count = it.read(buffer)
-                        if (count < 0) break
-                        val remaining = 150_000 - output.length
-                        if (remaining > 0) output.append(buffer, 0, minOf(remaining, count))
-                    }
-                }
-            }
-        }
-        val completed = process.waitFor(20, TimeUnit.SECONDS)
-        if (!completed) process.destroyForcibly()
-        reader.join(1000)
-        return Bundle().apply {
-            putString("command", command.joinToString(" "))
-            putString("output", output.toString())
-            putInt("exit", if (completed) process.exitValue() else 124)
-            putBoolean("timedOut", !completed)
-            putBoolean("truncated", output.length >= 150_000)
-        }
-    }
+    private fun run(vararg command: String) = executeCommand(*command)
 }

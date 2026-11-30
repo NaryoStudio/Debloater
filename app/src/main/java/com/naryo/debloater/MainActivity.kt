@@ -88,10 +88,18 @@ class MainActivity : Activity() {
     private var shellTranscript = ""
     private val shellHistory = mutableListOf<String>()
     private var shellBusy = false
+    private var rootBusy = false
+    private var packageBusy = false
+    private var checkingUpdate = false
+    private val updateWorker = Executors.newSingleThreadExecutor()
+    private var detailRefresh: (() -> Unit)? = null
+    private var pendingLogExport: String? = null
+    private val loggedOperations = setOf("shell", "freeze", "unfreeze", "disable", "enable",
+        "uninstall", "restore", "force-stop", "background-restrict", "background-reset")
     private var terminalRefresh: (() -> Unit)? = null
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
-            .processNameSuffix("package_service").daemon(false).version(8)
+            .processNameSuffix("package_service").daemon(false).version(9)
     }
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var inventoryReadAt = 0L
@@ -174,6 +182,13 @@ class MainActivity : Activity() {
         setTheme(if (nightMode) android.R.style.Theme_Material_NoActionBar
             else android.R.style.Theme_Material_Light_NoActionBar)
         super.onCreate(savedInstanceState)
+        val savedCommands = historyEntries()
+        for (index in savedCommands.length() - 1 downTo 0) {
+            val entry = savedCommands.optJSONObject(index) ?: continue
+            if (entry.optString("operation") == "shell") {
+                entry.optString("command").takeIf { it.isNotBlank() }?.let { shellHistory.add(it) }
+            }
+        }
         val root = column().apply {
             setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
         }
@@ -363,6 +378,11 @@ class MainActivity : Activity() {
             dialog.dismiss()
             showOperationHistory()
         })
+        val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        panel.addView(action(getString(R.string.check_updates) + " · " + installedVersion) {
+            dialog.dismiss()
+            checkForUpdates()
+        })
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -377,11 +397,89 @@ class MainActivity : Activity() {
         panel.animate().translationX(0f).setDuration(180).start()
     }
 
+    private fun checkForUpdates() {
+        if (checkingUpdate) return
+        checkingUpdate = true
+        val installed = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        android.widget.Toast.makeText(this, R.string.checking_updates, android.widget.Toast.LENGTH_SHORT).show()
+        updateWorker.execute {
+            val result = runCatching {
+                val release = UpdateChecker.latest()
+                release to UpdateChecker.isNewer(release.version, installed)
+            }
+            runOnUiThread {
+                checkingUpdate = false
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                result.fold({ (release, available) ->
+                    if (!available) {
+                        showResult(getString(R.string.check_updates), getString(R.string.up_to_date, installed))
+                    } else {
+                        val options = mutableListOf<Pair<String, () -> Unit>>(
+                            getString(R.string.release_notes) to {
+                                showResult(getString(R.string.release_notes), release.notes.ifBlank { getString(R.string.no_release_notes) })
+                            })
+                        release.downloadUrl?.let { url ->
+                            options.add(getString(R.string.download_update) to {
+                                launchSettings(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            })
+                        }
+                        val title = getString(R.string.update_available, release.version)
+                        if (release.downloadUrl == null) showResult(title, getString(R.string.update_asset_missing))
+                        else showMenu(title, options)
+                    }
+                }) { error ->
+                    showResult(getString(R.string.check_updates), getString(R.string.update_check_failed,
+                        error.message ?: error.javaClass.simpleName))
+                }
+            }
+        }
+    }
+
+    private fun pageHeader(title: String, back: () -> Unit): LinearLayout =
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(56)
+            addView(ImageButton(this@MainActivity, null, android.R.attr.borderlessButtonStyle).apply {
+                setImageResource(R.drawable.ic_back)
+                setColorFilter(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+                contentDescription = getString(R.string.back)
+                setOnClickListener { back() }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(label(title, 20f, true).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
+        }
+
     private fun showMenu(title: String, items: List<Pair<String, () -> Unit>>) {
-        AlertDialog.Builder(this).setTitle(title)
-            .setItems(items.map { it.first }.toTypedArray()) { _, index -> items[index].second() }
-            .setNegativeButton(getString(R.string.close), null)
-            .show()
+        val dialog = Dialog(this, if (nightMode) android.R.style.Theme_Material_NoActionBar
+            else android.R.style.Theme_Material_Light_NoActionBar)
+        val layout = column().apply {
+            setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
+        }
+        layout.addView(pageHeader(title) { dialog.dismiss() })
+        val list = ListView(this).apply {
+            background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
+            dividerHeight = dp(1)
+            adapter = object : ArrayAdapter<String>(this@MainActivity,
+                android.R.layout.simple_list_item_1, items.map { it.first }) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getView(position, convertView, parent) as TextView).apply {
+                        textSize = 16f
+                        minHeight = dp(56)
+                        setPadding(dp(16), dp(14), dp(16), dp(14))
+                        setTextColor(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+                    }
+            }
+            setOnItemClickListener { _, _, index, _ -> items[index].second() }
+        }
+        layout.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        dialog.setContentView(layout)
+        dialog.show()
+        dialog.window?.let {
+            it.setLayout(MATCH_PARENT, MATCH_PARENT)
+            fitSystemAreas(it, layout, 16, 8)
+        }
     }
 
     private fun connectionHelp(state: String, message: String, showHelp: Boolean) {
@@ -476,35 +574,184 @@ class MainActivity : Activity() {
     }
 
     private fun openPackage(name: String, title: String, state: String? = null) {
-        if (state == "removed") {
-            showMenu(name, listOf(
-                getString(R.string.restore_for_user) to { change(name, "restore", getString(R.string.restore)) },
-                getString(R.string.app_details) to { run("details", name, done = ::display) }
-            ))
-            return
+        val dialog = Dialog(this, if (nightMode) android.R.style.Theme_Material_NoActionBar
+            else android.R.style.Theme_Material_Light_NoActionBar)
+        val layout = column().apply {
+            setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
         }
-        val actions = mutableListOf<Pair<String, () -> Unit>>(
-            getString(R.string.app_details) to { run("details", name, done = ::display) },
-            getString(R.string.permissions_notifications) to { showPermissionSettings(name) },
-            getString(R.string.background_status) to { run("background-status", name, done = ::display) }
-        )
-        if (name != packageName) {
-            actions += getString(R.string.restrict_background) to { change(name, "background-restrict", getString(R.string.restrict_background)) }
-            actions += getString(R.string.reset_background) to { change(name, "background-reset", getString(R.string.reset_background)) }
-            actions += getString(R.string.freeze) to { change(name, "freeze", getString(R.string.freeze)) }
-            actions += getString(R.string.unfreeze) to { change(name, "unfreeze", getString(R.string.unfreeze)) }
-            actions += getString(R.string.more_actions) to {
-                showMenu(name, listOf(
-                    getString(R.string.force_stop) to { change(name, "force-stop", getString(R.string.force_stop)) },
-                    getString(R.string.disable) to { change(name, "disable", getString(R.string.disable)) },
-                    getString(R.string.enable) to { change(name, "enable", getString(R.string.enable)) },
-                    getString(R.string.uninstall_for_user) to { change(name, "uninstall", getString(R.string.uninstall)) },
-                    getString(R.string.restore_for_user) to { change(name, "restore", getString(R.string.restore)) },
+        layout.addView(pageHeader(getString(R.string.app_details)) { dialog.dismiss() })
+        val content = column()
+        layout.addView(ScrollView(this).apply { addView(content) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        fun render() {
+            content.removeAllViews()
+            val current = inventory?.firstOrNull { it.name == name }
+            val currentState = current?.state ?: state
+            val info = runCatching { packageManager.getPackageInfo(name, 0) }.getOrNull()
+            val identity = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
+            }
+            identity.addView(ImageView(this).apply {
+                setImageDrawable(runCatching { packageManager.getApplicationIcon(name) }.getOrNull())
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(56), dp(56)))
+            val identityText = column().apply { setPadding(dp(14), 0, 0, 0) }
+            identityText.addView(label(current?.title?.ifBlank { title }?.ifBlank { name } ?: title.ifBlank { name }, 22f, true).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            identity.addView(identityText, LinearLayout.LayoutParams(0, -2, 1f))
+            content.addView(identity)
+            val packageRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            packageRow.addView(label(name, 13f).apply {
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                setTextIsSelectable(true)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            packageRow.addView(ImageButton(this, null, android.R.attr.borderlessButtonStyle).apply {
+                setImageResource(R.drawable.ic_copy)
+                setColorFilter(adaptive(0xFF175C47.toInt(), 0xFFA5DDBF.toInt()))
+                contentDescription = getString(R.string.copy_package)
+                setOnClickListener {
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("package", name))
+                    android.widget.Toast.makeText(this@MainActivity, R.string.package_copied, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            content.addView(packageRow)
+            val stateLabel = when (currentState) {
+                "removed" -> R.string.not_installed_for_user
+                "disabled" -> R.string.disabled
+                else -> R.string.installed
+            }
+            val metadata = listOf(getString(R.string.version_label, info?.versionName ?: "—"),
+                getString(stateLabel), if (current?.kind == "system") getString(R.string.system_apps) else "")
+                .filter { it.isNotBlank() }.joinToString(" · ")
+            identityText.addView(label(metadata, 13f))
+            fun group(titleId: Int): LinearLayout {
+                content.addView(label(getString(titleId), 13f, true).apply {
+                    setPadding(dp(4), dp(20), 0, dp(8))
+                })
+                return column().apply {
+                    background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
+                    content.addView(this)
+                }
+            }
+            fun row(group: LinearLayout, titleId: Int, trailing: String = "›", action: () -> Unit) {
+                group.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = getString(titleId) + "   " + trailing
+                    isAllCaps = false
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    minHeight = dp(54)
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
+                    setTextColor(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+                    setOnClickListener { action() }
+                }, LinearLayout.LayoutParams(MATCH_PARENT, -2))
+            }
+            val management = group(R.string.app_management)
+            if (currentState != "removed") {
+                row(management, R.string.open_app) {
+                    val launch = packageManager.getLaunchIntentForPackage(name)
+                    if (launch == null) showResult(getString(R.string.open_app), getString(R.string.no_launcher))
+                    else launchSettings(launch)
+                }
+                row(management, R.string.permissions_notifications) { showPermissionSettings(name) }
+                if (name != packageName) {
+                    val suspended = info?.applicationInfo?.flags?.and(android.content.pm.ApplicationInfo.FLAG_SUSPENDED) == android.content.pm.ApplicationInfo.FLAG_SUSPENDED
+                    val freezeAction = if (suspended) "unfreeze" to R.string.unfreeze else "freeze" to R.string.freeze
+                    row(management, freezeAction.second) { change(name, freezeAction.first, getString(freezeAction.second)) }
+                    row(management, R.string.background_status) {
+                        showMenu(getString(R.string.background_status), listOf(
+                            getString(R.string.background_status) to { run("background-status", name, done = ::display) },
+                            getString(R.string.restrict_background) to { change(name, "background-restrict", getString(R.string.restrict_background)) },
+                            getString(R.string.reset_background) to { change(name, "background-reset", getString(R.string.reset_background)) }
+                        ))
+                    }
+                    val toggle = if (currentState == "disabled") "enable" to R.string.enable else "disable" to R.string.disable
+                    row(management, toggle.second) { change(name, toggle.first, getString(toggle.second)) }
+                }
+            }
+            if (name != packageName) {
+                row(management, R.string.uninstall_recovery) {
+                    val options = if (currentState == "removed") listOf(
+                        getString(R.string.restore_for_user) to { change(name, "restore", getString(R.string.restore)) }
+                    ) else listOf(
+                        getString(R.string.uninstall_for_user) to { change(name, "uninstall", getString(R.string.uninstall)) },
+                        getString(R.string.root_uninstall) to { rootUninstall(name) }
+                    )
+                    showMenu(getString(R.string.uninstall_recovery), options)
+                }
+            }
+            val diagnostics = group(R.string.diagnostics_group)
+            row(diagnostics, R.string.operation_history) { showOperationHistory(name) }
+            row(diagnostics, R.string.technical_details) {
+                val options = mutableListOf(
+                    getString(R.string.app_details) to { run("details", name, done = ::display) },
                     getString(R.string.installation_path) to { run("path", name, done = ::display) }
-                ))
+                )
+                if (name != packageName && currentState != "removed") options.add(
+                    getString(R.string.force_stop) to { change(name, "force-stop", getString(R.string.force_stop)) })
+                showMenu(getString(R.string.technical_details), options)
             }
         }
-        showMenu(if (title.isBlank()) name else "$title\n$name", actions)
+        detailRefresh = ::render
+        render()
+        dialog.setContentView(layout)
+        dialog.setOnDismissListener { detailRefresh = null }
+        dialog.show()
+        dialog.window?.let {
+            it.setLayout(MATCH_PARENT, MATCH_PARENT)
+            fitSystemAreas(it, layout, 16, 8)
+        }
+    }
+
+    private fun rootUninstall(name: String) {
+        if (rootBusy || packageBusy || name == packageName || !packageNamePattern.matches(name)) return
+        val user = inventoryUser ?: android.os.Process.myUserHandle().hashCode()
+        AlertDialog.Builder(this).setTitle(R.string.root_uninstall)
+            .setMessage(getString(R.string.action_target, name, user, getString(R.string.root_scope)))
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.root_uninstall) { _, _ ->
+                rootBusy = true
+                detailRefresh?.invoke()
+                worker.execute {
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    val outcome = runCatching {
+                        val identity = executeCommand("su", "-c", "id -u")
+                        check(identity.getInt("exit") == 0 && identity.getString("output").orEmpty().trim() == "0") {
+                            getString(R.string.root_denied)
+                        }
+                        // Validate the Android user again inside the same privileged shell before mutation.
+                        val command = "test \"\$(am get-current-user)\" = $user && pm uninstall --user $user $name"
+                        val result = executeCommand("su", "-c", command)
+                        val status = executeCommand("su", "-c", "pm list packages --user $user $name")
+                        val removed = status.getString("output").orEmpty().lineSequence().none { it.trim() == "package:$name" }
+                        result.apply {
+                            putInt("user", user)
+                            putBoolean("verified", getInt("exit") == 0 && status.getInt("exit") == 0 &&
+                                !status.getBoolean("truncated") && removed &&
+                                getString("output").orEmpty().lineSequence().any { it.trim() == "Success" })
+                            putString("verification", getString(if (getBoolean("verified")) R.string.root_verified else R.string.root_unverified))
+                        }
+                    }.getOrElse { error -> Bundle().apply {
+                        putString("command", "su -c pm uninstall --user $user $name")
+                        putString("output", getString(R.string.root_failed, error.message ?: error.javaClass.simpleName))
+                        putInt("exit", -1)
+                    } }
+                    outcome.putLong("durationMs", android.os.SystemClock.elapsedRealtime() - started)
+                    runOnUiThread {
+                        recordOperation(name, "root-uninstall", user, outcome.getBoolean("verified"), outcome)
+                        rootBusy = false
+                        if (!isDestroyed && !isFinishing) {
+                            display(outcome)
+                            inventoryDirty = true
+                            loadInventory()
+                            detailRefresh?.invoke()
+                        }
+                    }
+                }
+            }.show()
     }
 
     private fun showPermissionSettings(name: String) {
@@ -538,22 +785,40 @@ class MainActivity : Activity() {
         JSONArray(history().getString("entries", "[]"))
     }.getOrElse { JSONArray() }
 
-    private fun recordOperation(name: String, operation: String, user: Int, confirmed: Boolean) {
+    private fun recordOperation(name: String, operation: String, user: Int, confirmed: Boolean, result: Bundle? = null) {
         val previous = historyEntries()
         val entries = JSONArray().put(JSONObject().put("package", name).put("operation", operation)
             .put("user", user).put("confirmed", confirmed).put("at", System.currentTimeMillis()))
+        val entry = entries.getJSONObject(0)
+        result?.let {
+            val output = it.getString("output").orEmpty()
+            entry.put("command", it.getString("command").orEmpty().take(8192))
+                .put("output", output.take(12000)).put("exit", it.getInt("exit"))
+                .put("stderr", it.getString("stderr").orEmpty().take(6000))
+                .put("durationMs", it.getLong("durationMs"))
+                .put("timedOut", it.getBoolean("timedOut"))
+                .put("truncated", it.getBoolean("truncated") || output.length > 12000)
+        }
         for (index in 0 until minOf(previous.length(), 49)) entries.put(previous.getJSONObject(index))
         history().edit().putString("entries", entries.toString()).apply()
     }
 
-    private fun showOperationHistory() {
+    private fun showOperationHistory(packageFilter: String? = null, filter: String = "all") {
         val entries = historyEntries()
         if (entries.length() == 0) {
             showResult(getString(R.string.operation_history), getString(R.string.history_empty))
             return
         }
-        val actions = (0 until entries.length()).map { index ->
-            val entry = entries.getJSONObject(index)
+        val actions = (0 until entries.length()).map { entries.getJSONObject(it) }
+            .filter { entry ->
+                (packageFilter == null || entry.optString("package") == packageFilter) && when (filter) {
+                    "shell" -> entry.optString("operation") == "shell"
+                    "apps" -> entry.optString("operation") != "shell"
+                    "confirmed" -> entry.optBoolean("confirmed")
+                    "unconfirmed" -> !entry.optBoolean("confirmed")
+                    else -> true
+                }
+            }.map { entry ->
             val name = entry.getString("package")
             val operation = entry.getString("operation")
             val user = entry.getInt("user")
@@ -564,20 +829,36 @@ class MainActivity : Activity() {
                 "disable" -> R.string.disable
                 "enable" -> R.string.enable
                 "uninstall" -> R.string.uninstall
+                "root-uninstall" -> R.string.root_uninstall
+                "shell" -> R.string.shell_log
+                "background-restrict" -> R.string.restrict_background
+                "background-reset" -> R.string.reset_background
+                "force-stop" -> R.string.force_stop
                 else -> R.string.restore
             })
             val state = getString(if (confirmed) R.string.history_confirmed else R.string.history_unconfirmed)
             val time = DateFormat.getMediumDateFormat(this).format(Date(entry.getLong("at"))) +
                 " " + DateFormat.getTimeFormat(this).format(Date(entry.getLong("at")))
-            val details = getString(R.string.history_details, name, user, time)
+            val details = if (operation == "shell") time + "\n" + entry.optString("command").take(100)
+                else getString(R.string.history_details, name, user, time)
             "$title · $state\n$details" to {
                 val recovery = when (operation) {
                     "freeze" -> "unfreeze" to R.string.unfreeze
                     "disable" -> "enable" to R.string.enable
-                    "uninstall" -> "restore" to R.string.restore
+                    "uninstall", "root-uninstall" -> "restore" to R.string.restore
                     else -> null
                 }
-                val options = mutableListOf(getString(R.string.app_details) to {
+                val options = mutableListOf<Pair<String, () -> Unit>>()
+                if (entry.has("output")) options.add(getString(R.string.view_log) to {
+                    val log = listOf(entry.optString("command"), entry.optString("output"),
+                        getString(R.string.log_metrics, entry.optInt("exit"), entry.optLong("durationMs")),
+                        entry.optString("stderr").takeIf { it.isNotBlank() }?.let { getString(R.string.stderr_label) + "\n" + it }.orEmpty(),
+                        if (entry.optBoolean("timedOut")) getString(R.string.execution_timeout) else "",
+                        if (entry.optBoolean("truncated")) getString(R.string.output_truncated) else "")
+                        .filter { it.isNotBlank() }.joinToString("\n")
+                    showResult(title, log)
+                })
+                if (operation != "shell") options.add(getString(R.string.app_details) to {
                     run("details", name, done = ::display)
                 })
                 if (confirmed && recovery != null && name != packageName) {
@@ -588,7 +869,61 @@ class MainActivity : Activity() {
                 showMenu(details, options)
             }
         }
-        showMenu(getString(R.string.operation_history), actions)
+        if (actions.isEmpty()) showResult(getString(R.string.operation_history), getString(R.string.history_empty))
+        else showMenu(getString(R.string.operation_history), actions + listOf(
+            getString(R.string.filter_history) to {
+                showMenu(getString(R.string.filter_history), listOf(
+                    getString(R.string.all_history) to { showOperationHistory(packageFilter) },
+                    getString(R.string.shell_log) to { showOperationHistory(packageFilter, "shell") },
+                    getString(R.string.app_management) to { showOperationHistory(packageFilter, "apps") },
+                    getString(R.string.history_confirmed) to { showOperationHistory(packageFilter, "confirmed") },
+                    getString(R.string.history_unconfirmed) to { showOperationHistory(packageFilter, "unconfirmed") }
+                ))
+            },
+            getString(R.string.export_logs) to { exportLogs() },
+            getString(R.string.clear_history) to {
+            AlertDialog.Builder(this).setMessage(R.string.clear_history_confirm)
+                .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.clear) { _, _ ->
+                    history().edit().remove("entries").apply()
+                    shellHistory.clear()
+                }.show()
+        }))
+    }
+
+    private fun exportLogs() {
+        AlertDialog.Builder(this).setMessage(R.string.export_logs_hint)
+            .setNegativeButton(R.string.cancel, null).setPositiveButton(R.string.export_logs) { _, _ ->
+                pendingLogExport = historyEntries().toString(2)
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, "Debloater-operations.json")
+                    }, 902)
+                } catch (_: ActivityNotFoundException) {
+                    pendingLogExport = null
+                    showResult(getString(R.string.export_logs), getString(R.string.settings_unavailable))
+                }
+            }.show()
+    }
+
+    @Deprecated("Uses the platform document picker on all supported Android versions")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 902) return
+        val text = pendingLogExport ?: historyEntries().toString(2)
+        pendingLogExport = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        worker.execute {
+            val result = runCatching {
+                checkNotNull(contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { it.write(text) }
+            }
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) showResult(getString(R.string.export_logs),
+                    result.fold({ getString(R.string.logs_exported) }, { it.message ?: getString(R.string.operation_incomplete) }))
+            }
+        }
     }
 
     private fun change(name: String, operation: String, label: String, originalUser: Int? = null) {
@@ -609,20 +944,8 @@ class MainActivity : Activity() {
                 .setMessage(getString(R.string.action_target, name, user, effect))
                 .setNegativeButton(getString(R.string.cancel), null)
                 .setPositiveButton(label) { _, _ -> run(operation, name, user) { result ->
-                    val output = result.getString("output").orEmpty()
-                    val confirmed = result.getInt("exit") == 0 && when (operation) {
-                        "freeze", "unfreeze" -> result.getBoolean("verified")
-                        "disable" -> "new state: disabled-user" in output
-                        "enable" -> "new state: enabled" in output
-                        "uninstall" -> output.lineSequence().any { it.trim() == "Success" }
-                        "restore" -> "installed for user" in output
-                        else -> false
-                    }
-                    if (operation in setOf("freeze", "unfreeze", "disable", "enable", "uninstall", "restore")) {
-                        recordOperation(name, operation, user, confirmed)
-                    }
                     display(result)
-                    if (operation in setOf("disable", "enable", "uninstall", "restore")) loadInventory()
+                    if (operation in setOf("disable", "enable", "uninstall", "restore", "freeze", "unfreeze")) loadInventory()
                 } }
                 .show()
         }
@@ -635,17 +958,52 @@ class MainActivity : Activity() {
         failed: (String) -> Unit = { showResult(getString(R.string.operation_incomplete), it) },
         done: (Bundle) -> Unit
     ) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun reportFailure(message: String) {
+            if (operation in loggedOperations) {
+                val failure = Bundle().apply {
+                    putString("command", if (operation == "shell") name else operation + " " + name)
+                    putString("output", message)
+                    putInt("exit", -1)
+                    putLong("durationMs", android.os.SystemClock.elapsedRealtime() - started)
+                }
+                recordOperation(if (operation == "shell") "ADB Shell" else name, operation, user, false, failure)
+            }
+            if (!isDestroyed && !isFinishing) failed(message)
+        }
         val remote = service
         if (remote == null) {
-            failed(getString(R.string.connect_to_retry))
+            reportFailure(getString(R.string.connect_to_retry))
             connect()
             return
         }
+        val mutation = operation in loggedOperations && operation != "shell"
+        if (mutation && (packageBusy || rootBusy)) {
+            showResult(getString(R.string.operation_incomplete), getString(R.string.operation_busy))
+            return
+        }
+        if (mutation) packageBusy = true
         worker.execute {
             val result = runCatching { remote.execute(operation, name, user, resources.configuration.locales[0].language) }
             runOnUiThread {
-                if (!isDestroyed && !isFinishing) result.fold(done) {
-                    failed(getString(R.string.execution_failed, it.message ?: it.javaClass.simpleName))
+                if (mutation) packageBusy = false
+                result.fold({ value ->
+                    value.putLong("durationMs", android.os.SystemClock.elapsedRealtime() - started)
+                    val output = value.getString("output").orEmpty()
+                    val confirmed = value.getInt("exit") == 0 && when (operation) {
+                        "freeze", "unfreeze", "background-restrict", "background-reset" -> value.getBoolean("verified")
+                        "disable" -> "new state: disabled-user" in output
+                        "enable" -> "new state: enabled" in output
+                        "uninstall" -> value.getBoolean("verified")
+                        "restore" -> "installed for user" in output
+                        else -> true
+                    }
+                    if (operation in loggedOperations) recordOperation(
+                        if (operation == "shell") "ADB Shell" else name, operation,
+                        value.getInt("user", user), confirmed, value)
+                    if (!isDestroyed && !isFinishing) done(value)
+                }) {
+                    reportFailure(getString(R.string.execution_failed, it.message ?: it.javaClass.simpleName))
                 }
             }
         }
@@ -833,6 +1191,7 @@ class MainActivity : Activity() {
                             .getLong("invalidated", 0L) > readAt
                         val sameSearch = previousQuery == query.text.toString() && previousScope == scope.selectedItemPosition
                         renderInventory(if (sameSearch) position else 0, if (sameSearch) offset else 0)
+                        detailRefresh?.invoke()
                         finishInventoryLoad()
                     }
                 }
@@ -900,13 +1259,7 @@ class MainActivity : Activity() {
         val layout = column().apply {
             setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
         }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("ADB Shell", 20f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Button(this).apply {
-            text = getString(R.string.close)
-            setOnClickListener { dialog.dismiss() }
-        })
-        layout.addView(header)
+        layout.addView(pageHeader("ADB Shell") { dialog.dismiss() })
         val transcript = TextView(this).apply {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
@@ -1053,6 +1406,7 @@ class MainActivity : Activity() {
         if (service != null || binding) runCatching { Shizuku.unbindUserService(args, connection, true) }
         iconWorker.shutdownNow()
         worker.shutdown()
+        updateWorker.shutdown()
         super.onDestroy()
     }
 }
