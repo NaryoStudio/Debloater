@@ -166,4 +166,10 @@
     <string name="system_records_at">Read at %1$s · User %2$d · Exit code %3$d</string>
     <string name="shell_history">Shell operation history</string>
     <string name="version_entry">Version %1$s</string>
+    <string name="root_checking">Root · Checking</string>
+    <string name="root_authorized_status">Root · Granted</string>
+    <string name="root_missing_status">Root · Unavailable</string>
+    <string name="root_timeout_status">Root · Timed out</string>
+    <string name="root_unauthorized_status">Root · Denied</string>
+    <string name="root_check_action">Check Root access. The device may show a superuser access request</string>
 </resources>

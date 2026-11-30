@@ -166,4 +166,10 @@
     <string name="system_records_at">读取于 %1$s · 用户 %2$d · 退出码 %3$d</string>
     <string name="shell_history">Shell 操作记录</string>
     <string name="version_entry">版本号：%1$s</string>
+    <string name="root_checking">Root · 检测中</string>
+    <string name="root_authorized_status">Root · 已授权</string>
+    <string name="root_missing_status">Root · 不可用</string>
+    <string name="root_timeout_status">Root · 超时</string>
+    <string name="root_unauthorized_status">Root · 未授权</string>
+    <string name="root_check_action">检测 Root 权限，设备可能显示超级用户授权请求</string>
 </resources>

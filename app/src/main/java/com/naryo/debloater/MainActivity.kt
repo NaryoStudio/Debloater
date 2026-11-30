@@ -89,6 +89,11 @@ class MainActivity : Activity() {
     private val shellHistory = mutableListOf<String>()
     private var shellBusy = false
     private var rootBusy = false
+    private var rootAuthorized = false
+    private var checkingRoot = false
+    private var rootCheckedAt = 0L
+    private val rootWorker = Executors.newSingleThreadExecutor()
+    private lateinit var rootStatus: TextView
     private var packageBusy = false
     private var checkingUpdate = false
     private val updateWorker = Executors.newSingleThreadExecutor()
@@ -218,6 +223,20 @@ class MainActivity : Activity() {
             setOnClickListener { connect(requestPermission = true) }
         }
         connectionRow.addView(authorizeButton)
+        rootStatus = label(getString(R.string.root_checking), 13f).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            maxWidth = dp(140)
+            minimumHeight = dp(48)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            isFocusable = true
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            contentDescription = getString(R.string.root_checking) + ", " + getString(R.string.root_check_action)
+            tooltipText = getString(R.string.root_check_action)
+            setOnClickListener { checkRoot() }
+        }
+        connectionRow.addView(rootStatus)
 
         query = EditText(this).apply {
             hint = getString(R.string.search_hint)
@@ -296,6 +315,7 @@ class MainActivity : Activity() {
         root.requestFocus()
         setContentView(root)
         fitSystemAreas(window, root, horizontal = 16, vertical = 8)
+        checkRoot()
 
         val packageFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -686,10 +706,11 @@ class MainActivity : Activity() {
                 row(management, R.string.uninstall_recovery) {
                     val options = if (currentState == "removed") listOf(
                         getString(R.string.restore_for_user) to { change(name, "restore", getString(R.string.restore)) }
-                    ) else listOf(
-                        getString(R.string.uninstall_for_user) to { change(name, "uninstall", getString(R.string.uninstall)) },
-                        getString(R.string.root_uninstall) to { rootUninstall(name) }
-                    )
+                    ) else mutableListOf(
+                        getString(R.string.uninstall_for_user) to { change(name, "uninstall", getString(R.string.uninstall)) }
+                    ).apply {
+                        if (rootAuthorized) add(getString(R.string.root_uninstall) to { rootUninstall(name) })
+                    }
                     showMenu(getString(R.string.uninstall_recovery), options)
                 }
             }
@@ -797,8 +818,39 @@ class MainActivity : Activity() {
         read()
     }
 
+    private fun checkRoot() {
+        if (checkingRoot || rootBusy) return
+        checkingRoot = true
+        rootAuthorized = false
+        rootStatus.text = getString(R.string.root_checking)
+        rootStatus.contentDescription = getString(R.string.root_checking) + ", " + getString(R.string.root_check_action)
+        detailRefresh?.invoke()
+        rootWorker.execute {
+            val result = runCatching { executeCommand("su", "-c", "id -u") }
+            val granted = result.getOrNull()?.let {
+                it.getInt("exit") == 0 && it.getString("stdout").orEmpty().trim() == "0"
+            } == true
+            val state = when {
+                granted -> R.string.root_authorized_status
+                result.exceptionOrNull() is java.io.IOException -> R.string.root_missing_status
+                result.getOrNull()?.getBoolean("timedOut") == true -> R.string.root_timeout_status
+                else -> R.string.root_unauthorized_status
+            }
+            runOnUiThread {
+                checkingRoot = false
+                rootCheckedAt = android.os.SystemClock.elapsedRealtime()
+                rootAuthorized = granted
+                if (!isDestroyed && !isFinishing) {
+                    rootStatus.text = getString(state)
+                    rootStatus.contentDescription = getString(state) + ", " + getString(R.string.root_check_action)
+                    detailRefresh?.invoke()
+                }
+            }
+        }
+    }
+
     private fun rootUninstall(name: String) {
-        if (rootBusy || packageBusy || name == packageName || !packageNamePattern.matches(name)) return
+        if (!rootAuthorized || checkingRoot || rootBusy || packageBusy || name == packageName || !packageNamePattern.matches(name)) return
         val user = inventoryUser ?: android.os.Process.myUserHandle().hashCode()
         AlertDialog.Builder(this).setTitle(R.string.root_uninstall)
             .setMessage(getString(R.string.action_target, name, user, getString(R.string.root_scope)))
@@ -808,11 +860,13 @@ class MainActivity : Activity() {
                 detailRefresh?.invoke()
                 worker.execute {
                     val started = android.os.SystemClock.elapsedRealtime()
+                    var identityVerified = false
                     val outcome = runCatching {
                         val identity = executeCommand("su", "-c", "id -u")
-                        check(identity.getInt("exit") == 0 && identity.getString("output").orEmpty().trim() == "0") {
+                        check(identity.getInt("exit") == 0 && identity.getString("stdout").orEmpty().trim() == "0") {
                             getString(R.string.root_denied)
                         }
+                        identityVerified = true
                         // Validate the Android user again inside the same privileged shell before mutation.
                         val command = "test \"\$(am get-current-user)\" = $user && pm uninstall --user $user $name"
                         val result = executeCommand("su", "-c", command)
@@ -834,7 +888,10 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         recordOperation(name, "root-uninstall", user, outcome.getBoolean("verified"), outcome)
                         rootBusy = false
+                        rootAuthorized = identityVerified
                         if (!isDestroyed && !isFinishing) {
+                            rootStatus.text = getString(if (rootAuthorized) R.string.root_authorized_status else R.string.root_unauthorized_status)
+                            rootStatus.contentDescription = rootStatus.text.toString() + ", " + getString(R.string.root_check_action)
                             display(outcome)
                             inventoryDirty = true
                             loadInventory()
@@ -1485,6 +1542,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::rootStatus.isInitialized && android.os.SystemClock.elapsedRealtime() - rootCheckedAt > 5_000L) checkRoot()
         if (connectionReady) {
             connect()
             if (!loadingInventory) refreshStaleInventory()
@@ -1501,6 +1559,7 @@ class MainActivity : Activity() {
         iconWorker.shutdownNow()
         worker.shutdown()
         updateWorker.shutdown()
+        rootWorker.shutdown()
         super.onDestroy()
     }
 }
