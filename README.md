@@ -2,7 +2,9 @@
 
 [简体中文](#简体中文) · [English](#english) · [APK / GitHub Releases](https://github.com/emilwang0508/Debloater/releases) · [历史指南 / Archived guides](docs/README.md)
 
-当前开发版 / Current development version **0.9.2-preview.4** · `com.naryo.debloater`
+当前版本 / Current version **0.9.2** · `com.naryo.debloater`
+
+[Root 用户使用指南 / Root user guide](docs/ROOT_GUIDE.md)
 
 ## 简体中文
 
