@@ -354,8 +354,8 @@ class MainActivity : Activity() {
         panel.addView(action(getString(R.string.advanced_tools)) {
             dialog.dismiss()
             showMenu(getString(R.string.advanced_tools), listOf(
-                getString(R.string.enter_package) to { openManualPackage() },
-                getString(R.string.shell_terminal) to { showShell() }
+                getString(R.string.shell_terminal) to { showShell() },
+                getString(R.string.shell_log) to { showOperationHistory(filter = "shell") }
             ))
         })
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
@@ -552,27 +552,6 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, -2).apply { topMargin = dp(8) }
             setOnClickListener { onClick() }
         }
-
-    private fun openManualPackage() {
-        val input = EditText(this).apply {
-            hint = getString(R.string.package_example)
-            isSingleLine = true
-        }
-        val dialog = AlertDialog.Builder(this).setTitle(getString(R.string.enter_package))
-            .setView(input).setNegativeButton(getString(R.string.cancel), null).setPositiveButton(getString(R.string.continue_action), null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val name = input.text.toString().trim()
-                if (!packageNamePattern.matches(name)) {
-                    input.error = getString(R.string.invalid_package_hint)
-                    return@setOnClickListener
-                }
-                dialog.dismiss()
-                openPackage(name, "")
-            }
-        }
-        dialog.show()
-    }
 
     private fun openPackage(name: String, title: String, state: String? = null) {
         val dialog = Dialog(this, if (nightMode) android.R.style.Theme_Material_NoActionBar

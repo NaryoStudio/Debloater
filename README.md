@@ -12,7 +12,7 @@ Debloater 是一款通过 Shizuku 管理 Android 应用的免 Root 工具。应�
 - 新增「使用 Root 卸载」，通过超级用户授权为当前用户卸载。操作前核对 Android 用户，操作后检查实际安装状态。
 - 应用管理和 ADB Shell 共用最近 50 条本地记录，保留命令、输出、错误输出、退出码、耗时和超时标记。单条日志输出有长度限制，截断会明确标注。
 - 支持按应用、Shell 和执行结果筛选，以及导出 JSON 或清空全部记录。Shell 命令历史在重启后可继续调用。
-- 进阶工具移至侧边栏，经「进阶工具 → ADB Shell 终端」进入三级终端页面。输入区固定在底部，返回可回到工具页。
+- 进阶工具移至侧边栏，经「进阶工具 → ADB Shell 终端」进入三级终端页面。输入区固定在底部，返回可回到工具页。已移除重复的手动包名入口，进阶工具同时提供 Shell 日志入口。
 - 统一二级页面的返回导航与列表样式。侧边栏新增「检查更新」，查看 GitHub 正式版更新说明并通过系统浏览器下载 APK。
 - 本分支为 0.9.2-preview.1。Root 与 Shizuku 功能需要在已授权的真机上验证。
 
@@ -37,7 +37,7 @@ Debloater 是一款通过 Shizuku 管理 Android 应用的免 Root 工具。应�
 
 | 入口 | 用法 |
 | --- | --- |
-| 应用详情、安装路径 | 查看包管理器原始信息。知道包名时，也可在「工具」中手动输入。 |
+| 应用详情、安装路径 | 查看包管理器原始信息。可在首页搜索框输入应用名或包名。 |
 | 权限与通知 | 「应用权限」打开应用的系统详情页，再点系统页的「权限」。「应用通知」打开系统通知设置。 |
 | 后台限制 | 查询、限制后台运行或恢复默认设置。修改后回读 `RUN_ANY_IN_BACKGROUND` 状态。 |
 | 冻结 / 解除冻结 | 挂起或解除挂起当前用户的应用。挂起会限制打开界面和显示通知，后台服务仍可能运行。 |
@@ -56,7 +56,7 @@ Debloater is a rootless Android app-management tool powered by Shizuku. Its pack
 - Uninstall using Root requests superuser access and removes the package for the current user. It checks the active Android user before execution and reads back installation state afterward.
 - App management and ADB Shell share the latest 50 persistent local entries with commands, output, stderr, exit codes, elapsed time, and timeout flags. Long output is truncated with an explicit marker.
 - Filter by app, Shell, or result, export JSON, or clear all history. Shell command recall persists across restarts.
-- Advanced tools now lives in the drawer. Open Advanced tools → ADB Shell terminal to reach the terminal page, whose input stays at the bottom and whose Back button returns to tools.
+- Advanced tools now lives in the drawer. Open Advanced tools → ADB Shell terminal to reach the terminal page, whose input stays at the bottom and whose Back button returns to tools. The duplicate manual package entry is removed, and tools also links to Shell logs.
 - Secondary pages share the same back navigation and list style. Check for updates in the drawer to view GitHub release notes and download an APK through the system browser.
 - This branch is 0.9.2-preview.1. Root and Shizuku flows require verification on an authorized device.
 
@@ -81,7 +81,7 @@ Search by display name or package ID. Separate keywords with spaces to match all
 
 | Menu | What it does |
 | --- | --- |
-| App details and installation path | Inspect package-manager output. You can also enter a known package ID from **工具** (Tools). |
+| App details and installation path | Inspect package-manager output. Search for an app name or package ID from the main app list. |
 | 权限与通知 (Permissions and notifications) | Open the app's system info page to manage permissions, or open its notification settings directly. |
 | Background restrictions | Check, apply, or reset the background restriction. Debloater reads back the `RUN_ANY_IN_BACKGROUND` setting after changes. |
 | Freeze / unfreeze | Suspend or unsuspend the app for the current user. Suspension restricts opening the app and showing notifications. Background services may still run. |
