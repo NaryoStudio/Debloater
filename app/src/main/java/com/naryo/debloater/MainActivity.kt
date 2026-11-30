@@ -253,12 +253,6 @@ class MainActivity : Activity() {
             })
         }
         control(getString(R.string.refresh)) { loadInventory() }
-        control(getString(R.string.tools)) {
-            showMenu(getString(R.string.advanced_tools), listOf(
-                getString(R.string.enter_package) to { openManualPackage() },
-                getString(R.string.shell_terminal) to { showShell() }
-            ))
-        }
         root.addView(controls)
         summary = label(getString(R.string.connect_to_load), 14f)
         summary.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -357,6 +351,13 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(dp(40), dp(40)))
         brand.addView(label("Debloater", 24f, bold = true))
         panel.addView(brand)
+        panel.addView(action(getString(R.string.advanced_tools)) {
+            dialog.dismiss()
+            showMenu(getString(R.string.advanced_tools), listOf(
+                getString(R.string.enter_package) to { openManualPackage() },
+                getString(R.string.shell_terminal) to { showShell() }
+            ))
+        })
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val keys = listOf("system", "zh", "en")
         val names = arrayOf(getString(R.string.follow_system), "简体中文", "English")

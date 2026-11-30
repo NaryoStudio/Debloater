@@ -12,6 +12,7 @@ Debloater 是一款通过 Shizuku 管理 Android 应用的免 Root 工具。应�
 - 新增「使用 Root 卸载」，通过超级用户授权为当前用户卸载。操作前核对 Android 用户，操作后检查实际安装状态。
 - 应用管理和 ADB Shell 共用最近 50 条本地记录，保留命令、输出、错误输出、退出码、耗时和超时标记。单条日志输出有长度限制，截断会明确标注。
 - 支持按应用、Shell 和执行结果筛选，以及导出 JSON 或清空全部记录。Shell 命令历史在重启后可继续调用。
+- 进阶工具移至侧边栏，经「进阶工具 → ADB Shell 终端」进入三级终端页面。输入区固定在底部，返回可回到工具页。
 - 统一二级页面的返回导航与列表样式。侧边栏新增「检查更新」，查看 GitHub 正式版更新说明并通过系统浏览器下载 APK。
 - 本分支为 0.9.2-preview.1。Root 与 Shizuku 功能需要在已授权的真机上验证。
 
@@ -55,6 +56,7 @@ Debloater is a rootless Android app-management tool powered by Shizuku. Its pack
 - Uninstall using Root requests superuser access and removes the package for the current user. It checks the active Android user before execution and reads back installation state afterward.
 - App management and ADB Shell share the latest 50 persistent local entries with commands, output, stderr, exit codes, elapsed time, and timeout flags. Long output is truncated with an explicit marker.
 - Filter by app, Shell, or result, export JSON, or clear all history. Shell command recall persists across restarts.
+- Advanced tools now lives in the drawer. Open Advanced tools → ADB Shell terminal to reach the terminal page, whose input stays at the bottom and whose Back button returns to tools.
 - Secondary pages share the same back navigation and list style. Check for updates in the drawer to view GitHub release notes and download an APK through the system browser.
 - This branch is 0.9.2-preview.1. Root and Shizuku flows require verification on an authorized device.
 
