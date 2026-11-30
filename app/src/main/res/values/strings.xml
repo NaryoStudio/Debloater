@@ -165,4 +165,5 @@
     <string name="reading_system_records">Reading system records…</string>
     <string name="system_records_at">Read at %1$s · User %2$d · Exit code %3$d</string>
     <string name="shell_history">Shell operation history</string>
+    <string name="version_entry">Version %1$s</string>
 </resources>

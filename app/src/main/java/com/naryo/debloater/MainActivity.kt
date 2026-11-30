@@ -192,19 +192,8 @@ class MainActivity : Activity() {
         val root = column().apply {
             setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
         }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(ImageButton(this, null, android.R.attr.borderlessButtonStyle).apply {
-            setImageResource(R.drawable.ic_menu)
-            setColorFilter(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
-            contentDescription = getString(R.string.open_menu)
-            setOnClickListener { openDrawer() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        header.addView(label(getString(R.string.app_management), 26f, bold = true), LinearLayout.LayoutParams(-2, -2))
-        header.addView(ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(10) })
-        root.addView(header)
+        root.addView(appHeader(getString(R.string.app_management), R.drawable.ic_menu,
+            getString(R.string.open_menu), showAppIcon = true) { openDrawer() })
         status = label("", 14f).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -306,7 +295,7 @@ class MainActivity : Activity() {
         root.isFocusableInTouchMode = true
         root.requestFocus()
         setContentView(root)
-        fitSystemAreas(window, root, horizontal = 20, vertical = 12)
+        fitSystemAreas(window, root, horizontal = 16, vertical = 8)
 
         val packageFilter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -338,7 +327,7 @@ class MainActivity : Activity() {
         overlay.addView(scrim, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         val panel = column().apply {
             setBackgroundColor(adaptive(0xFFF9FCFA.toInt(), 0xFF1D2A24.toInt()))
-            setPadding(dp(20), dp(12), dp(20), dp(12))
+            setPadding(dp(16), 0, dp(16), dp(12))
             isClickable = true
         }
         val width = minOf(dp(336), (resources.displayMetrics.widthPixels * 0.82f).toInt())
@@ -346,11 +335,8 @@ class MainActivity : Activity() {
             isFillViewport = true
             addView(panel)
         }, FrameLayout.LayoutParams(width, MATCH_PARENT, Gravity.LEFT))
-        val brand = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        brand.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) },
-            LinearLayout.LayoutParams(dp(40), dp(40)))
-        brand.addView(label("Debloater", 24f, bold = true))
-        panel.addView(brand)
+        panel.addView(appHeader("Debloater", R.mipmap.ic_launcher,
+            getString(R.string.close)) { dialog.dismiss() })
         panel.addView(action(getString(R.string.advanced_tools)) {
             dialog.dismiss()
             showMenu(getString(R.string.advanced_tools), listOf(
@@ -380,9 +366,12 @@ class MainActivity : Activity() {
             showOperationHistory()
         })
         val installedVersion = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        panel.addView(action(getString(R.string.check_updates) + " · " + installedVersion) {
+        panel.addView(action(getString(R.string.version_entry, installedVersion)) {
             dialog.dismiss()
             checkForUpdates()
+        }.apply {
+            contentDescription = getString(R.string.version_entry, installedVersion) + ", " + getString(R.string.check_updates)
+            tooltipText = getString(R.string.check_updates)
         })
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -392,7 +381,7 @@ class MainActivity : Activity() {
         dialog.show()
         dialog.window?.let {
             it.setLayout(MATCH_PARENT, MATCH_PARENT)
-            fitSystemAreas(it, overlay, horizontal = 0, vertical = 0)
+            fitSystemAreas(it, overlay, horizontal = 0, vertical = 8)
         }
         panel.translationX = -width.toFloat()
         panel.animate().translationX(0f).setDuration(180).start()
@@ -436,21 +425,45 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun pageHeader(title: String, back: () -> Unit): LinearLayout =
-        LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            addView(ImageButton(this@MainActivity, null, android.R.attr.borderlessButtonStyle).apply {
-                setImageResource(R.drawable.ic_back)
+    private fun appHeader(
+        title: String,
+        leadingIcon: Int,
+        navigationDescription: String,
+        showAppIcon: Boolean = false,
+        navigate: () -> Unit
+    ): LinearLayout = LinearLayout(this).apply {
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(56))
+        gravity = Gravity.CENTER_VERTICAL
+        addView(ImageButton(this@MainActivity, null, android.R.attr.borderlessButtonStyle).apply {
+            setImageResource(leadingIcon)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val iconPadding = if (leadingIcon == R.mipmap.ic_launcher) dp(8) else dp(12)
+            setPadding(iconPadding, iconPadding, iconPadding, iconPadding)
+            if (leadingIcon != R.mipmap.ic_launcher) {
                 setColorFilter(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
-                contentDescription = getString(R.string.back)
-                setOnClickListener { back() }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(label(title, 20f, true).apply {
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) })
-        }
+            }
+            contentDescription = navigationDescription
+            setOnClickListener { navigate() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(label(title, 20f, true).apply {
+            isSingleLine = true
+            includeFontPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
+            marginStart = dp(8)
+            marginEnd = dp(8)
+        })
+        if (showAppIcon) addView(ImageView(this@MainActivity).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+    }
+
+    private fun pageHeader(title: String, back: () -> Unit): LinearLayout =
+        appHeader(title, R.drawable.ic_back, getString(R.string.back), navigate = back)
 
     private fun showMenu(title: String, items: List<Pair<String, () -> Unit>>) {
         val dialog = Dialog(this, if (nightMode) android.R.style.Theme_Material_NoActionBar
@@ -1419,7 +1432,7 @@ class MainActivity : Activity() {
         dialog.show()
         dialog.window?.let { terminalWindow ->
             terminalWindow.setLayout(MATCH_PARENT, MATCH_PARENT)
-            fitSystemAreas(terminalWindow, layout, horizontal = 12, vertical = 8)
+            fitSystemAreas(terminalWindow, layout, horizontal = 16, vertical = 8)
         }
         terminalRefresh?.invoke()
     }

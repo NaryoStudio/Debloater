@@ -8,6 +8,8 @@ Debloater 是一款通过 Shizuku 管理 Android 应用的免 Root 工具。应�
 
 ### v0.9.2 开发预览
 
+preview.2 侧边栏以「版本号：当前版本」展示版本，点击该区域检查更新。统一首页、侧边栏及二三级页面 Header，固定为 56dp 高度、20sp 单行标题，并统一导航图标和安全区间距。
+
 - 点击应用进入详情页，可复制包名、打开应用，并管理冻结、后台限制、权限和通知。
 - 新增「使用 Root 卸载」，通过超级用户授权为当前用户卸载。操作前核对 Android 用户，操作后检查实际安装状态。
 - 应用管理和 ADB Shell 共用最近 50 条本地记录，保留命令、输出、错误输出、退出码、耗时和超时标记。单条日志输出有长度限制，截断会明确标注。
@@ -15,7 +17,7 @@ Debloater 是一款通过 Shizuku 管理 Android 应用的免 Root 工具。应�
 - 进阶工具移至侧边栏，经「进阶工具 → ADB Shell 终端」进入三级终端页面。输入区固定在底部，返回可回到工具页。已移除重复的手动包名入口，进阶工具同时提供 Shell 日志入口。
 - 统一二级页面的返回导航与列表样式。侧边栏新增「检查更新」，查看 GitHub 正式版更新说明并通过系统浏览器下载 APK。
 - 应用详情的「系统记录」三级页面支持系统事件片段、按 UID 筛选的应用日志及进程退出记录（Android 11+）。每次读取快照存入最近 50 条操作记录。结果受系统缓存和读取权限限制，共享 UID 的日志可能包含其他应用，退出记录可能包含其他 Android 用户。
-- 本分支为 0.9.2-preview.1。Root 与 Shizuku 功能需要在已授权的真机上验证。
+- 本分支为 0.9.2-preview.2。Root 与 Shizuku 功能需要在已授权的真机上验证。
 
 ### v0.9.1 更新内容
 
@@ -53,6 +55,8 @@ Debloater is a rootless Android app-management tool powered by Shizuku. Its pack
 
 ### v0.9.2 development preview
 
+preview.2 displays the installed version in the drawer; tap that row to check for updates. It uses one shared 56dp header with a 20sp single-line title across the main page, drawer, and secondary pages, with consistent navigation icons and system inset spacing.
+
 - Tap an app to open a detail page with its identity, launcher, freeze, background restrictions, permissions, and notifications.
 - Uninstall using Root requests superuser access and removes the package for the current user. It checks the active Android user before execution and reads back installation state afterward.
 - App management and ADB Shell share the latest 50 persistent local entries with commands, output, stderr, exit codes, elapsed time, and timeout flags. Long output is truncated with an explicit marker.
@@ -60,7 +64,7 @@ Debloater is a rootless Android app-management tool powered by Shizuku. Its pack
 - Advanced tools now lives in the drawer. Open Advanced tools → ADB Shell terminal to reach the terminal page, whose input stays at the bottom and whose Back button returns to tools. The duplicate manual package entry is removed, and tools also links to Shell logs.
 - Secondary pages share the same back navigation and list style. Check for updates in the drawer to view GitHub release notes and download an APK through the system browser.
 - System records in app details opens a third-level page for package-matched system events, UID-filtered app logs, and process exit history (Android 11+). Snapshots enter the same latest-50 history. Availability depends on system buffers and permissions. Shared UIDs can include other apps, and exit history can include other Android users.
-- This branch is 0.9.2-preview.1. Root and Shizuku flows require verification on an authorized device.
+- This branch is 0.9.2-preview.2. Root and Shizuku flows require verification on an authorized device.
 
 ### What's new in v0.9.1
 

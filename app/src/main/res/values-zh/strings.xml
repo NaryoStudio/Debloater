@@ -165,4 +165,5 @@
     <string name="reading_system_records">正在读取系统记录…</string>
     <string name="system_records_at">读取于 %1$s · 用户 %2$d · 退出码 %3$d</string>
     <string name="shell_history">Shell 操作记录</string>
+    <string name="version_entry">版本号：%1$s</string>
 </resources>
