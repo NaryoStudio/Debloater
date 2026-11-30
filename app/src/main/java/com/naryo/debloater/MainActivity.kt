@@ -355,7 +355,7 @@ class MainActivity : Activity() {
             dialog.dismiss()
             showMenu(getString(R.string.advanced_tools), listOf(
                 getString(R.string.shell_terminal) to { showShell() },
-                getString(R.string.shell_log) to { showOperationHistory(filter = "shell") }
+                getString(R.string.shell_history) to { showOperationHistory(filter = "shell") }
             ))
         })
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
@@ -585,7 +585,7 @@ class MainActivity : Activity() {
             content.addView(identity)
             val packageRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             packageRow.addView(label(name, 13f).apply {
-                maxLines = 2
+                maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
                 setTextIsSelectable(true)
             }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -618,14 +618,31 @@ class MainActivity : Activity() {
                     content.addView(this)
                 }
             }
-            fun row(group: LinearLayout, titleId: Int, trailing: String = "›", action: () -> Unit) {
-                group.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-                    text = getString(titleId) + "   " + trailing
-                    isAllCaps = false
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    minHeight = dp(54)
-                    setPadding(dp(16), dp(8), dp(16), dp(8))
-                    setTextColor(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+            fun row(group: LinearLayout, titleId: Int, action: () -> Unit) {
+                if (group.childCount > 0) group.addView(View(this).apply {
+                    setBackgroundColor(adaptive(0xFFE4EAE6.toInt(), 0xFF334139.toInt()))
+                }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply {
+                    marginStart = dp(16)
+                    marginEnd = dp(16)
+                })
+                group.addView(LinearLayout(this).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(56)
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                    isFocusable = true
+                    isClickable = true
+                    contentDescription = getString(titleId)
+                    val attributes = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+                    background = attributes.getDrawable(0)
+                    attributes.recycle()
+                    addView(label(getString(titleId), 16f).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ImageView(this@MainActivity).apply {
+                        setImageResource(R.drawable.ic_chevron)
+                        setColorFilter(adaptive(0xFF5A6B61.toInt(), 0xFFB3C4B9.toInt()))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(dp(20), dp(20)))
                     setOnClickListener { action() }
                 }, LinearLayout.LayoutParams(MATCH_PARENT, -2))
             }
