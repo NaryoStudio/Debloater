@@ -90,6 +90,8 @@ class MainActivity : Activity() {
     private var shellBusy = false
     private var rootBusy = false
     private var rootAuthorized = false
+    private var rootMode: String? = null
+    private var rootDiagnostics = ""
     private var checkingRoot = false
     private var rootCheckedAt = 0L
     private val rootWorker = Executors.newSingleThreadExecutor()
@@ -104,7 +106,7 @@ class MainActivity : Activity() {
     private var terminalRefresh: (() -> Unit)? = null
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
-            .processNameSuffix("package_service").daemon(false).version(9)
+            .processNameSuffix("package_service").daemon(false).version(10)
     }
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var inventoryReadAt = 0L
@@ -127,6 +129,7 @@ class MainActivity : Activity() {
     private val received = Shizuku.OnBinderReceivedListener { connect() }
     private val dead = Shizuku.OnBinderDeadListener {
         service = null
+        invalidateDelegatedRoot()
         invalidateInventory()
         binding = false
         authorizeButton.visibility = View.GONE
@@ -144,6 +147,7 @@ class MainActivity : Activity() {
             binding = false
             authorizeButton.visibility = View.GONE
             status.text = getString(R.string.connected)
+            if (!rootAuthorized) checkRoot()
             run("user") { info ->
                 if (inventoryUser != info.getInt("user", -1)) {
                     inventory = null
@@ -157,6 +161,7 @@ class MainActivity : Activity() {
 
         override fun onServiceDisconnected(name: ComponentName) {
             service = null
+            invalidateDelegatedRoot()
             invalidateInventory()
             binding = false
             status.text = getString(R.string.disconnected)
@@ -234,7 +239,7 @@ class MainActivity : Activity() {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             contentDescription = getString(R.string.root_checking) + ", " + getString(R.string.root_check_action)
             tooltipText = getString(R.string.root_check_action)
-            setOnClickListener { checkRoot() }
+            setOnClickListener { showRootDiagnostics() }
         }
         connectionRow.addView(rootStatus)
 
@@ -818,28 +823,68 @@ class MainActivity : Activity() {
         read()
     }
 
+    private fun invalidateDelegatedRoot() {
+        if (rootMode != "shizuku") return
+        rootMode = null
+        rootAuthorized = false
+        if (::rootStatus.isInitialized) rootStatus.text = getString(R.string.root_missing_status)
+        detailRefresh?.invoke()
+    }
+
+    private fun showRootDiagnostics() {
+        showMenu(getString(R.string.root_diagnostics), listOf(
+            getString(R.string.root_retry) to { checkRoot() },
+            getString(R.string.view_log) to {
+                showResult(getString(R.string.root_diagnostics), rootDiagnostics.ifBlank { getString(R.string.root_checking) })
+            },
+            getString(R.string.kernelsu_help_title) to {
+                showResult(getString(R.string.kernelsu_help_title), getString(R.string.kernelsu_help))
+            }
+        ))
+    }
+
     private fun checkRoot() {
         if (checkingRoot || rootBusy) return
         checkingRoot = true
         rootAuthorized = false
+        rootMode = null
         rootStatus.text = getString(R.string.root_checking)
-        rootStatus.contentDescription = getString(R.string.root_checking) + ", " + getString(R.string.root_check_action)
         detailRefresh?.invoke()
         rootWorker.execute {
-            val result = runCatching { executeCommand("su", "-c", "id -u") }
-            val granted = result.getOrNull()?.let {
-                it.getInt("exit") == 0 && it.getString("stdout").orEmpty().trim() == "0"
-            } == true
+            val app = runCatching { RootShell.probe() }.getOrElse { error -> Bundle().apply {
+                putString("output", error.message ?: error.javaClass.simpleName)
+                putInt("exit", -1)
+            } }
+            var mode: String? = if (app.getBoolean("rootGranted")) "app" else null
+            val diagnostics = mutableListOf(getString(R.string.root_app_context) + "\n" +
+                app.getString("probeDetails", app.getString("output").orEmpty()))
+            var finalResult = app
+            val remote = service
+            if (mode == null && remote != null) {
+                val delegated = runCatching {
+                    remote.execute("root-probe", "", -1, resources.configuration.locales[0].language)
+                }.getOrElse { error -> Bundle().apply {
+                    putString("output", error.message ?: error.javaClass.simpleName)
+                    putInt("exit", -1)
+                } }
+                diagnostics.add(getString(R.string.root_shizuku_context) + "\n" +
+                    delegated.getString("probeDetails", delegated.getString("output").orEmpty()))
+                if (delegated.getBoolean("rootGranted")) mode = "shizuku"
+                finalResult = delegated
+            }
             val state = when {
-                granted -> R.string.root_authorized_status
-                result.exceptionOrNull() is java.io.IOException -> R.string.root_missing_status
-                result.getOrNull()?.getBoolean("timedOut") == true -> R.string.root_timeout_status
+                mode == "app" -> R.string.root_authorized_status
+                mode == "shizuku" -> R.string.root_shizuku_status
+                finalResult.getBoolean("timedOut") -> R.string.root_timeout_status
+                finalResult.getBoolean("rootMissing") -> R.string.root_not_exposed
                 else -> R.string.root_unauthorized_status
             }
             runOnUiThread {
                 checkingRoot = false
                 rootCheckedAt = android.os.SystemClock.elapsedRealtime()
-                rootAuthorized = granted
+                rootMode = mode
+                rootAuthorized = mode != null
+                rootDiagnostics = getString(state) + "\n\n" + diagnostics.joinToString("\n\n")
                 if (!isDestroyed && !isFinishing) {
                     rootStatus.text = getString(state)
                     rootStatus.contentDescription = getString(state) + ", " + getString(R.string.root_check_action)
@@ -852,33 +897,21 @@ class MainActivity : Activity() {
     private fun rootUninstall(name: String) {
         if (!rootAuthorized || checkingRoot || rootBusy || packageBusy || name == packageName || !packageNamePattern.matches(name)) return
         val user = inventoryUser ?: android.os.Process.myUserHandle().hashCode()
+        val mode = rootMode
+        val method = getString(if (mode == "shizuku") R.string.root_shizuku_context else R.string.root_app_context)
         AlertDialog.Builder(this).setTitle(R.string.root_uninstall)
-            .setMessage(getString(R.string.action_target, name, user, getString(R.string.root_scope)))
+            .setMessage(getString(R.string.action_target, name, user, getString(R.string.root_scope)) + "\n\n" + method)
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.root_uninstall) { _, _ ->
                 rootBusy = true
                 detailRefresh?.invoke()
                 worker.execute {
                     val started = android.os.SystemClock.elapsedRealtime()
-                    var identityVerified = false
                     val outcome = runCatching {
-                        val identity = executeCommand("su", "-c", "id -u")
-                        check(identity.getInt("exit") == 0 && identity.getString("stdout").orEmpty().trim() == "0") {
-                            getString(R.string.root_denied)
-                        }
-                        identityVerified = true
-                        // Validate the Android user again inside the same privileged shell before mutation.
-                        val command = "test \"\$(am get-current-user)\" = $user && pm uninstall --user $user $name"
-                        val result = executeCommand("su", "-c", command)
-                        val status = executeCommand("su", "-c", "pm list packages --user $user $name")
-                        val removed = status.getString("output").orEmpty().lineSequence().none { it.trim() == "package:$name" }
-                        result.apply {
-                            putInt("user", user)
-                            putBoolean("verified", getInt("exit") == 0 && status.getInt("exit") == 0 &&
-                                !status.getBoolean("truncated") && removed &&
-                                getString("output").orEmpty().lineSequence().any { it.trim() == "Success" })
-                            putString("verification", getString(if (getBoolean("verified")) R.string.root_verified else R.string.root_unverified))
-                        }
+                        if (mode == "shizuku") {
+                            val remote = checkNotNull(service) { getString(R.string.connect_to_retry) }
+                            remote.execute("root-uninstall", name, user, resources.configuration.locales[0].language)
+                        } else RootShell.uninstall(name, user, this)
                     }.getOrElse { error -> Bundle().apply {
                         putString("command", "su -c pm uninstall --user $user $name")
                         putString("output", getString(R.string.root_failed, error.message ?: error.javaClass.simpleName))
@@ -888,9 +921,11 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         recordOperation(name, "root-uninstall", user, outcome.getBoolean("verified"), outcome)
                         rootBusy = false
-                        rootAuthorized = identityVerified
+                        rootAuthorized = outcome.getBoolean("rootGranted")
+                        if (!rootAuthorized) rootMode = null
                         if (!isDestroyed && !isFinishing) {
-                            rootStatus.text = getString(if (rootAuthorized) R.string.root_authorized_status else R.string.root_unauthorized_status)
+                            rootStatus.text = getString(if (!rootAuthorized) R.string.root_unauthorized_status
+                                else if (mode == "shizuku") R.string.root_shizuku_status else R.string.root_authorized_status)
                             rootStatus.contentDescription = rootStatus.text.toString() + ", " + getString(R.string.root_check_action)
                             display(outcome)
                             inventoryDirty = true

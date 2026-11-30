@@ -172,4 +172,12 @@
     <string name="root_timeout_status">Root · Timed out</string>
     <string name="root_unauthorized_status">Root · Denied</string>
     <string name="root_check_action">Check Root access. The device may show a superuser access request</string>
+    <string name="root_diagnostics">Root detection and diagnostics</string>
+    <string name="root_retry">Check Root again</string>
+    <string name="root_app_context">Execution context: app process</string>
+    <string name="root_shizuku_context">Execution context: Shizuku-authorized service</string>
+    <string name="root_shizuku_status">Root · via Shizuku</string>
+    <string name="root_not_exposed">Root · su hidden</string>
+    <string name="kernelsu_help_title">KernelSU access help</string>
+    <string name="kernelsu_help">In KernelSU, find Debloater (com.naryo.debloater) in the Superuser list and allow access. Temporary Root or a rooted terminal can leave ordinary apps without access. If only the shell can obtain Root, connect and authorize Shizuku, then retry. Successful delegated access is labeled via Shizuku. If your KernelSU version has an su compatibility setting, check that it is enabled. Detection logs show attempted paths, exit codes, and output.</string>
 </resources>

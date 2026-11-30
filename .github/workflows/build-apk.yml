@@ -86,10 +86,10 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Build and check the release APK
-        if: env.RELEASE_BUILD == 'true'
+        if: env.RELEASE_BUILD == 'true' || startsWith(github.ref, 'refs/heads/release/v')
         run: gradle --no-daemon assembleRelease lintRelease
       - name: Sign and verify the release APK
-        if: env.RELEASE_BUILD == 'true'
+        if: env.RELEASE_BUILD == 'true' || startsWith(github.ref, 'refs/heads/release/v')
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -114,7 +114,7 @@ jobs:
           "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/debloater-apk.txt"
           grep -F "versionName='$VERSION'" "$RUNNER_TEMP/debloater-apk.txt"
       - uses: actions/upload-artifact@v4
-        if: env.RELEASE_BUILD == 'true'
+        if: env.RELEASE_BUILD == 'true' || startsWith(github.ref, 'refs/heads/release/v')
         with:
           name: Debloater-release-apk
           path: Debloater-v${{ steps.version.outputs.name }}.apk

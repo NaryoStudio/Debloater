@@ -35,3 +35,7 @@ git push origin refs/tags/vX.Y.Z
 You can also push a `publish/vX.Y.Z` branch from the same `main` commit. Actions creates the tag and release after APK signature verification.
 
 将示例中的 X.Y.Z 替换为实际版本号。Replace X.Y.Z with the intended version.
+
+开发分支同样构建并签名预览 APK，上传为 `Debloater-release-apk` 构建产物。
+
+Development branches also build and sign preview APKs, uploaded as the `Debloater-release-apk` artifact.
