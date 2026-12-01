@@ -80,7 +80,7 @@ jobs:
           gradle-version: '9.3.1'
       - name: Build and check the debug APK
         if: env.RELEASE_BUILD != 'true'
-        run: gradle --no-daemon assembleDebug lintDebug testDebugUnitTest
+        run: gradle --no-daemon assembleDebug lintDebug checkLiveNote
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_BUILD != 'true'
         with:
