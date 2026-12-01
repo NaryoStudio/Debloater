@@ -31,14 +31,14 @@ internal class BehaviorPage(private val activity: Activity,
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    private val page = color(0xFFF2F6F3, 0xFF121B17)
-    private val card = color(Color.WHITE, 0xFF1D2A24)
-    private val chip = color(0xFFE8F2EC, 0xFF2B4237)
-    private val ink = color(0xFF173229, 0xFFE3F2E9)
-    private val muted = color(0xFF61756A, 0xFFB1C4BA)
-    private val accent = color(0xFF175C47, 0xFFA5DDBF)
-    private val line = color(0xFFE4EAE6, 0xFF334139)
-    private val danger = color(0xFFB34A42, 0xFFFF9B91)
+    private val page = color(0xFFF2F6F3.toInt(), 0xFF121B17.toInt())
+    private val card = color(Color.WHITE, 0xFF1D2A24.toInt())
+    private val chip = color(0xFFE8F2EC.toInt(), 0xFF2B4237.toInt())
+    private val ink = color(0xFF173229.toInt(), 0xFFE3F2E9.toInt())
+    private val muted = color(0xFF61756A.toInt(), 0xFFB1C4BA.toInt())
+    private val accent = color(0xFF175C47.toInt(), 0xFFA5DDBF.toInt())
+    private val line = color(0xFFE4EAE6.toInt(), 0xFF334139.toInt())
+    private val danger = color(0xFFB34A42.toInt(), 0xFFFF9B91.toInt())
     private fun color(light: Int, night: Int) = if(dark) night else light
     private fun dp(n: Int) = (n * activity.resources.displayMetrics.density).toInt()
     private fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -59,16 +59,16 @@ internal class BehaviorPage(private val activity: Activity,
     private fun pill(value: String, selected: Boolean = false, onClick: () -> Unit) = TextView(activity).apply {
         text = value; textSize = 13f; gravity = Gravity.CENTER; isClickable = true; isFocusable = true
         setPadding(dp(14),dp(9),dp(14),dp(9))
-        setTextColor(if(selected) color(Color.WHITE, 0xFF10291E) else ink)
-        background = RippleDrawable(ColorStateList.valueOf(0x24000000), rounded(if(selected) accent else chip, 22), null)
+        setTextColor(if(selected) color(Color.WHITE, 0xFF10291E.toInt()) else ink)
+        background = RippleDrawable(ColorStateList.valueOf(0x24000000.toInt()), rounded(if(selected) accent else chip, 22), null)
         setOnClickListener { onClick() }
         layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { marginEnd = dp(8) }
     }
     private fun cardButton(value: String, primary: Boolean = false) = Button(activity).apply {
         text = value; isAllCaps = false; minHeight = dp(46); gravity = Gravity.CENTER
         setPadding(dp(14),dp(5),dp(14),dp(5))
-        setTextColor(if(primary) color(Color.WHITE,0xFF10291E) else ink)
-        background = RippleDrawable(ColorStateList.valueOf(0x24000000), rounded(if(primary) accent else chip, 14), null)
+        setTextColor(if(primary) color(Color.WHITE,0xFF10291E.toInt()) else ink)
+        background = RippleDrawable(ColorStateList.valueOf(0x24000000.toInt()), rounded(if(primary) accent else chip, 14), null)
     }
 
     fun show(name: String) {
@@ -263,7 +263,7 @@ internal class BehaviorPage(private val activity: Activity,
             }
             rangeButtons.forEachIndexed { index,button ->
                 val selected=(ranges.tag as? Int ?: 1)==index
-                button.setTextColor(if(selected) color(Color.WHITE,0xFF10291E) else ink)
+                button.setTextColor(if(selected) color(Color.WHITE,0xFF10291E.toInt()) else ink)
                 button.background=rounded(if(selected) accent else chip,20)
             }
         }
@@ -292,8 +292,8 @@ internal class BehaviorPage(private val activity: Activity,
                         all=rows
                         val enabled=BehaviorMonitorService.running&&name in BehaviorMonitorService.targets(activity)
                         toggle.text=s(if(enabled) R.string.behavior_stop else R.string.behavior_start)
-                        toggle.background=RippleDrawable(ColorStateList.valueOf(0x24000000),rounded(if(enabled) chip else accent,14),null)
-                        toggle.setTextColor(if(enabled) ink else color(Color.WHITE,0xFF10291E))
+                        toggle.background=RippleDrawable(ColorStateList.valueOf(0x24000000.toInt()),rounded(if(enabled) chip else accent,14),null)
+                        toggle.setTextColor(if(enabled) ink else color(Color.WHITE,0xFF10291E.toInt()))
                         toggle.contentDescription=toggle.text
                         val prefs=BehaviorMonitorService.preferences(activity)
                         val code=stateCode()
@@ -377,7 +377,7 @@ internal class BehaviorPage(private val activity: Activity,
     }
 
     private fun tag(value:String, tint:Int)=TextView(activity).apply {
-        text=value;textSize=11f;setTextColor(tint);setPadding(dp(8),dp(4),dp(8),dp(4));background=rounded(color(0xFFF0F5F1,0xFF25352C),10)
+        text=value;textSize=11f;setTextColor(tint);setPadding(dp(8),dp(4),dp(8),dp(4));background=rounded(color(0xFFF0F5F1.toInt(),0xFF25352C.toInt()),10)
         layoutParams=LinearLayout.LayoutParams(-2,-2).apply { marginEnd=dp(6) }
     }
 }
