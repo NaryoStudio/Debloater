@@ -177,7 +177,7 @@
     <string name="root_app_context">Execution context: app process</string>
     <string name="root_shizuku_context">Execution context: Shizuku-authorized service</string>
     <string name="root_shizuku_status">Root · via Shizuku</string>
-    <string name="root_not_exposed">Root · su hidden</string>
+    <string name="root_not_exposed">Root · Currently unavailable</string>
     <string name="kernelsu_help_title">KernelSU access help</string>
     <string name="kernelsu_help">In KernelSU, find Debloater (com.naryo.debloater) in the Superuser list and allow access. Temporary Root or a rooted terminal can leave ordinary apps without access. If only the shell can obtain Root, connect and authorize Shizuku, then retry. Successful delegated access is labeled via Shizuku. If your KernelSU version has an su compatibility setting, check that it is enabled. Detection logs show attempted paths, exit codes, and output.</string>
     <string name="behavior_title">App activity</string>
@@ -225,4 +225,5 @@
     <string name="behavior_other">Other AppOps</string>
 <string name="behavior_source_hint">AppOps snapshots · recorded observations are lower bounds</string>
 <string name="behavior_source_details">Data source and limits</string>
+    <string name="root_access_unavailable_hint">No usable Root access was detected in the current environment. The device may still be rooted. If you use KernelSU or temporary Root, check access for Debloater and retry.</string>
 </resources>

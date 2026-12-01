@@ -895,7 +895,9 @@ class MainActivity : Activity() {
                 rootCheckedAt = android.os.SystemClock.elapsedRealtime()
                 rootMode = mode
                 rootAuthorized = mode != null
-                rootDiagnostics = getString(state) + "\n\n" + diagnostics.joinToString("\n\n")
+                rootDiagnostics = getString(state) + "\n\n" +
+                    (if (finalResult.getBoolean("rootMissing")) getString(R.string.root_access_unavailable_hint) + "\n\n" else "") +
+                    diagnostics.joinToString("\n\n")
                 if (!isDestroyed && !isFinishing) {
                     rootStatus.text = getString(state)
                     rootStatus.contentDescription = getString(state) + ", " + getString(R.string.root_check_action)
