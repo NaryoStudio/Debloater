@@ -26,8 +26,9 @@ class BehaviorMonitorService : Service() {
     @Volatile private var binding = false
     private var listening = false
     private val retry = ServiceRetryPolicy()
-    private val rebind = Runnable { bindCollector() }
-    private val bindingTimeout = Runnable {
+    private var reconnectScheduled = false
+    private val rebind: Runnable = Runnable { reconnectScheduled = false; bindCollector() }
+    private val bindingTimeout: Runnable = Runnable {
         if(binding && remote == null && !stopped) {
             binding = false
             if(bound) runCatching { Shizuku.unbindUserService(args, connection, false) }
@@ -52,6 +53,7 @@ class BehaviorMonitorService : Service() {
                 bound = false
                 main.removeCallbacks(bindingTimeout)
                 main.removeCallbacks(rebind)
+            reconnectScheduled = false
                 setAll("disconnected")
             }
         }
@@ -65,11 +67,12 @@ class BehaviorMonitorService : Service() {
     private val args by lazy { Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
         .tag(UserServiceIdentity.monitoring(android.os.Process.myUserHandle().hashCode()))
         .processNameSuffix("behavior_service").daemon(false).version(UserServiceIdentity.VERSION) }
-    private val connection = object : ServiceConnection {
+    private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if(stopped) return
             main.removeCallbacks(bindingTimeout)
             main.removeCallbacks(rebind)
+            reconnectScheduled = false
             retry.connected(android.os.SystemClock.elapsedRealtime())
             binding = false
             remote = IPackageService.Stub.asInterface(binder)
@@ -85,9 +88,9 @@ class BehaviorMonitorService : Service() {
         }
     }
     private fun scheduleReconnect() {
-        if(stopped) return
-        main.removeCallbacks(rebind)
+        if(stopped || reconnectScheduled) return
         val delay = retry.nextDelay(android.os.SystemClock.elapsedRealtime()) ?: return
+        reconnectScheduled = true
         main.postDelayed(rebind,delay)
     }
     private fun bindCollector() {
@@ -140,7 +143,11 @@ class BehaviorMonitorService : Service() {
                         val result = if(route == "root") RootShell.behavior(this@BehaviorMonitorService, name)
                         else {
                             val service = remote
-                            if(service == null) { state(name,if(binding) "connecting" else "disconnected"); continue }
+                            if(service == null) {
+                                nextRead[name] = android.os.SystemClock.elapsedRealtime() + 1000
+                                state(name,if(binding) "connecting" else "disconnected")
+                                continue
+                            }
                             service.execute("behavior-live", JSONObject().put("pkg",name)
                                 .put("ack",acknowledgements[name].orEmpty()).toString(), user, "en")
                         }

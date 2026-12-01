@@ -110,8 +110,12 @@ class MainActivity : Activity() {
             .processNameSuffix("package_service").daemon(false).version(UserServiceIdentity.VERSION)
     }
     private val managementRetry = ServiceRetryPolicy()
-    private val retryManagement = Runnable { if(!isDestroyed && !isFinishing) connect() }
-    private val managementTimeout = Runnable {
+    private var managementReconnectScheduled = false
+    private val retryManagement: Runnable = Runnable {
+        managementReconnectScheduled = false
+        if(!isDestroyed && !isFinishing) connect()
+    }
+    private val managementTimeout: Runnable = Runnable {
         if(binding && service == null && !isDestroyed && !isFinishing) {
             binding = false
             runCatching { Shizuku.unbindUserService(args, connection, false) }
@@ -119,14 +123,14 @@ class MainActivity : Activity() {
         }
     }
     private fun scheduleManagementReconnect() {
-        if(isDestroyed || isFinishing) return
-        refreshHandler.removeCallbacks(retryManagement)
+        if(isDestroyed || isFinishing || managementReconnectScheduled) return
         val delay = managementRetry.nextDelay(android.os.SystemClock.elapsedRealtime())
         if(delay == null) {
             status.text = getString(R.string.connection_failed)
             status.setOnClickListener { connect(requestPermission = true) }
         } else {
             status.text = getString(R.string.connecting)
+            managementReconnectScheduled = true
             refreshHandler.postDelayed(retryManagement,delay)
         }
     }
@@ -148,8 +152,11 @@ class MainActivity : Activity() {
         }
     }
 
-    private val received = Shizuku.OnBinderReceivedListener { connect() }
+    private val received = Shizuku.OnBinderReceivedListener { managementRetry.reset(); connect() }
     private val dead = Shizuku.OnBinderDeadListener {
+        refreshHandler.removeCallbacks(managementTimeout)
+        refreshHandler.removeCallbacks(retryManagement)
+        managementReconnectScheduled = false
         service = null
         invalidateDelegatedRoot()
         invalidateInventory()
@@ -163,11 +170,12 @@ class MainActivity : Activity() {
             else connectionHelp(getString(R.string.unauthorized), getString(R.string.authorization_denied), true)
         }
     }
-    private val connection = object : ServiceConnection {
+    private val connection: ServiceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             if(isDestroyed || isFinishing) return
             refreshHandler.removeCallbacks(managementTimeout)
             refreshHandler.removeCallbacks(retryManagement)
+            managementReconnectScheduled = false
             managementRetry.connected(android.os.SystemClock.elapsedRealtime())
             service = IPackageService.Stub.asInterface(binder)
             binding = false
