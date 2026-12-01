@@ -29,7 +29,7 @@ internal object BehaviorLive {
 
     @Synchronized fun stop(name: String, user: Int) { sessions.remove("$user:$name")?.stop() }
 
-    private class Session(context: Context, private val name: String, private val user: Int) {
+    private class Session(private val context: Context, private val name: String, private val user: Int) {
         private val manager = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
         private val epoch = UUID.randomUUID().toString()
         private val queue = java.util.ArrayDeque<JSONObject>()
