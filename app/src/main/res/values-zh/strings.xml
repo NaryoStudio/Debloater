@@ -187,6 +187,12 @@
     <string name="behavior_week">7 天</string>
     <string name="behavior_month">30 天</string>
     <string name="behavior_summary">已保存 %1$d 条观察记录 · 后台 %2$d 条 · 拒绝 %3$d 条</string>
+    <string name="behavior_metric_events">观察记录</string>
+    <string name="behavior_metric_background">后台访问</string>
+    <string name="behavior_metric_denied">被拒绝</string>
+    <string name="behavior_activity_trend">行为趋势</string>
+    <string name="behavior_categories">按类别查看</string>
+    <string name="behavior_load_more">展开更多记录</string>
     <string name="behavior_collecting">监测中</string>
     <string name="behavior_stopped">监测已停止</string>
     <string name="behavior_no_coverage">尚无监测覆盖，开启监测后开始采集。</string>

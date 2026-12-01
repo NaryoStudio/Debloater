@@ -187,6 +187,12 @@
     <string name="behavior_week">7 days</string>
     <string name="behavior_month">30 days</string>
     <string name="behavior_summary">%1$d saved observations · %2$d background · %3$d denied</string>
+    <string name="behavior_metric_events">Observations</string>
+    <string name="behavior_metric_background">Background</string>
+    <string name="behavior_metric_denied">Denied</string>
+    <string name="behavior_activity_trend">Activity trend</string>
+    <string name="behavior_categories">Categories</string>
+    <string name="behavior_load_more">Show more records</string>
     <string name="behavior_collecting">Monitoring</string>
     <string name="behavior_stopped">Monitoring stopped</string>
     <string name="behavior_no_coverage">No monitoring coverage. Enable monitoring to collect records.</string>

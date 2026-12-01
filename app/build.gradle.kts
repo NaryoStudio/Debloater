@@ -11,8 +11,8 @@ android {
         minSdk = 26
         testInstrumentationRunner = "com.naryo.debloater.DebloaterE2ERunner"
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.9.3-preview.4"
+        versionCode = 28
+        versionName = "0.9.3-preview.5"
     }
 
     buildFeatures {
