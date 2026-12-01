@@ -39,8 +39,10 @@ internal class BehaviorStore(context: Context) : SQLiteOpenHelper(context, "beha
         } finally { db.endTransaction() }
     }
     fun events(name: String, from: Long): List<BehaviorEvent> {
+        writableDatabase.delete("events", "at < ?", arrayOf((System.currentTimeMillis() - RETENTION).toString()))
+        writableDatabase.delete("coverage", "at < ?", arrayOf((System.currentTimeMillis() - RETENTION).toString()))
         val out = ArrayList<BehaviorEvent>()
-        readableDatabase.rawQuery("SELECT id,pkg,op,at,background,denied,retained FROM events WHERE pkg=? AND at>=? ORDER BY at DESC LIMIT 5000", arrayOf(name, from.toString())).use { c ->
+        readableDatabase.rawQuery("SELECT id,pkg,op,at,background,denied,retained FROM events WHERE pkg=? AND at>=? ORDER BY at DESC LIMIT 5000", arrayOf(name, maxOf(from, System.currentTimeMillis() - RETENTION).toString())).use { c ->
             while(c.moveToNext()) out += BehaviorEvent(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3),c.getInt(4)!=0,c.getInt(5)!=0,c.getInt(6)!=0)
         }
         return out

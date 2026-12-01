@@ -50,16 +50,27 @@ class BehaviorMonitorService : Service() {
                         check(result.getInt("exit") == 0 && !result.getBoolean("truncated") && !result.getBoolean("timedOut")) {
                             result.getString("output").orEmpty().take(600)
                         }
-                        if(!stopped && name in targets(this@BehaviorMonitorService)) store.importSnapshot(name, result.getString("output").orEmpty(), started)
-                        report(getString(R.string.behavior_collecting))
-                    } catch(e: Exception) { report(getString(R.string.behavior_unavailable) + "\n" + (e.cause?.message ?: e.message).orEmpty().take(600)) }
+                        if(!stopped && name in targets(this@BehaviorMonitorService)) store.importSnapshot(name, result.getString("stdout", result.getString("output").orEmpty()), started)
+                        report(getString(R.string.behavior_collecting), name)
+                    } catch(e: Exception) { report(getString(R.string.behavior_unavailable) + "\n" + (e.cause?.message ?: e.message).orEmpty().take(600), name) }
                 }
                 if(!stopped) main.postDelayed(this, 15_000)
             }
         }
     }
-    private fun report(text: String) {
-        preferences(this).edit().putString("status", text).apply()
+    private fun report(text: String, name: String? = null) {
+        val edit = preferences(this).edit().putString("status", text)
+        if(name == null) targets(this).forEach { edit.putString("status_$it",text) }
+        else edit.putString("status_$name",text)
+        edit.apply()
+    }
+    override fun attachBaseContext(base: Context) {
+        val selected = base.getSharedPreferences("settings", MODE_PRIVATE).getString("language", "system")
+        val lang = if(selected == "system") base.resources.configuration.locales[0].language else selected
+        val config = android.content.res.Configuration(base.resources.configuration).apply {
+            setLocale(if(lang == "zh") java.util.Locale.SIMPLIFIED_CHINESE else java.util.Locale.ENGLISH)
+        }
+        super.attachBaseContext(base.createConfigurationContext(config))
     }
     override fun onCreate() {
         super.onCreate()

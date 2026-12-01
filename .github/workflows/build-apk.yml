@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - name: Check behavior storage and translations
+        run: python3 scripts/check_behavior.py
       - name: Check Android version
         id: version
         env:

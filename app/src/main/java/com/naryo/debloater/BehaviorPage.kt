@@ -44,10 +44,24 @@ internal class BehaviorPage(private val activity: Activity,
         layout.addView(header(s(R.string.behavior_title)) { dialog.dismiss() })
         val list = ListView(activity).apply { dividerHeight = dp(1) }
         val top = column()
-        top.addView(text(name, 16f))
+        val appRow = LinearLayout(activity).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        appRow.addView(ImageView(activity).apply {
+            setImageDrawable(runCatching { activity.packageManager.getApplicationIcon(name) }.getOrNull())
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val appLabel = runCatching { activity.packageManager.getApplicationLabel(activity.packageManager.getApplicationInfo(name, 0)).toString() }.getOrDefault(name)
+        appRow.addView(text(appLabel + "\n" + name, 16f), LinearLayout.LayoutParams(0,-2,1f))
+        top.addView(appRow)
         val status = text("")
         top.addView(status)
-        top.addView(text(s(R.string.behavior_limitations)).apply { setTextColor(muted) })
+        top.addView(text(s(R.string.behavior_source_hint)).apply { setTextColor(muted) })
+        top.addView(Button(activity).apply {
+            text = s(R.string.behavior_source_details)
+            setOnClickListener {
+                AlertDialog.Builder(activity).setTitle(R.string.behavior_source_details)
+                    .setMessage(R.string.behavior_limitations).setPositiveButton(R.string.close,null).show()
+            }
+        })
         val toggle = Button(activity)
         top.addView(toggle)
         val ranges = Spinner(activity).apply {
@@ -114,18 +128,19 @@ internal class BehaviorPage(private val activity: Activity,
                 main.post {
                     loading = false
                     if(closed || token != generation) return@post
+                    if(range != ranges.selectedItemPosition) { read(); return@post }
                     result.onSuccess { (rows, samples) ->
                         all = rows
                         val enabled = BehaviorMonitorService.running && name in BehaviorMonitorService.targets(activity)
                         toggle.text = s(if(enabled) R.string.behavior_stop else R.string.behavior_start)
                         status.text = s(if(enabled) R.string.behavior_collecting else R.string.behavior_stopped) +
                             " · AppOps · " + s(R.string.behavior_samples, samples) + "\n" +
-                            BehaviorMonitorService.preferences(activity).getString("status", s(R.string.behavior_no_coverage))
+                            BehaviorMonitorService.preferences(activity).getString("status_$name", s(R.string.behavior_no_coverage))
                         categories.removeAllViews()
                         categories.addView(Button(activity).apply { text = s(R.string.behavior_all); setOnClickListener { category=null; limit=30; render() } })
                         rows.groupBy { BehaviorCategories.key(it.op) }.entries.sortedByDescending { it.value.size }.forEach { (key, entries) ->
                             categories.addView(Button(activity).apply {
-                                text = BehaviorCategories.title(activity,key) + " · " + entries.size
+                                text = BehaviorCategories.title(activity,key) + " · " + entries.size + "  ›"
                                 setOnClickListener { category=key; limit=30; render() }
                             })
                         }

@@ -181,7 +181,7 @@
     <string name="kernelsu_help_title">KernelSU access help</string>
     <string name="kernelsu_help">In KernelSU, find Debloater (com.naryo.debloater) in the Superuser list and allow access. Temporary Root or a rooted terminal can leave ordinary apps without access. If only the shell can obtain Root, connect and authorize Shizuku, then retry. Successful delegated access is labeled via Shizuku. If your KernelSU version has an su compatibility setting, check that it is enabled. Detection logs show attempted paths, exit codes, and output.</string>
     <string name="behavior_title">App activity</string>
-    <string name="behavior_limitations">AppOps snapshots · sampled every 15 seconds. Counts are lower bounds, not a complete audit. Android-retained records are labelled separately. Empty periods mean no recorded observations. Network, service calls and continuous access counts are not included.</string>
+    <string name="behavior_limitations">AppOps snapshots · sampled every 15 seconds. Counts are lower bounds, not a complete audit. Android-retained records are labelled separately. Empty periods mean no recorded observations. Shows up to the newest 5,000 records in the selected period. Network, service calls and continuous access counts are not included.</string>
     <string name="behavior_session">This session</string>
     <string name="behavior_today">Today</string>
     <string name="behavior_week">7 days</string>
@@ -223,4 +223,6 @@
     <string name="behavior_sensors">Sensors and activity</string>
     <string name="behavior_nearby">Nearby devices and Wi-Fi</string>
     <string name="behavior_other">Other AppOps</string>
+<string name="behavior_source_hint">AppOps snapshots · recorded observations are lower bounds</string>
+<string name="behavior_source_details">Data source and limits</string>
 </resources>
