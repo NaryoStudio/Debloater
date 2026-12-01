@@ -53,7 +53,7 @@ class BehaviorMonitorService : Service() {
                 bound = false
                 main.removeCallbacks(bindingTimeout)
                 main.removeCallbacks(rebind)
-            reconnectScheduled = false
+                reconnectScheduled = false
                 setAll("disconnected")
             }
         }
