@@ -58,6 +58,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.util.LruCache
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import android.widget.TextView
 import rikka.shizuku.Shizuku
