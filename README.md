@@ -1,3 +1,5 @@
+> v0.9.3 开发预览 / Development preview: [应用行为指南 / App activity guide](docs/BEHAVIOR_GUIDE.md)。正式版说明仍为 v0.9.2。
+
 # Debloater
 
 [简体中文](#简体中文) · [English](#english) · [APK / GitHub Releases](https://github.com/emilwang0508/Debloater/releases) · [历史指南 / Archived guides](docs/README.md)

@@ -8,8 +8,6 @@ import android.os.Bundle
 import android.os.Process
 import kotlin.system.exitProcess
 
-internal val packageNamePattern = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
-
 class PackageService(private val context: Context) : IPackageService.Stub() {
     override fun destroy() = exitProcess(0)
 
@@ -19,6 +17,42 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
             setLocale(if (language == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)
         }
         val localized = context.createConfigurationContext(config)
+        if (operation == "behavior-live" || operation == "behavior-stop") {
+            check(Binder.getCallingUid() == context.applicationInfo.uid)
+            require(expectedUser >= 0)
+            val request = org.json.JSONObject(packageName)
+            val name = request.getString("pkg")
+            require(packageNamePattern.matches(name))
+            return try {
+                Bundle().apply {
+                    putInt("exit", 0)
+                    if (operation == "behavior-stop") BehaviorLive.stop(name, expectedUser)
+                    else putString("output", BehaviorLive.read(context, name, expectedUser, request.optString("ack")))
+                }
+            } catch (error: Exception) {
+                Bundle().apply {
+                    putInt("exit", 1)
+                    putString("state", if(error is NoSuchMethodException || error is ClassNotFoundException ||
+                        error is UnsupportedOperationException) "unsupported" else "error")
+                    putString("output", (error.cause?.message ?: error.message ?: error.javaClass.simpleName).take(1000))
+                }
+            }
+        }
+        if (operation == "behavior-snapshot") {
+            check(Binder.getCallingUid() == context.applicationInfo.uid)
+            require(expectedUser >= 0)
+            return try {
+                Bundle().apply {
+                    putInt("exit", 0)
+                    putString("output", BehaviorSnapshot.read(context, packageName, expectedUser))
+                }
+            } catch (error: Exception) {
+                Bundle().apply {
+                    putInt("exit", 1)
+                    putString("output", (error.cause?.message ?: error.message ?: error.javaClass.simpleName).take(1000))
+                }
+            }
+        }
         if (operation == "root-probe" || operation == "root-uninstall") {
             check(Binder.getCallingUid() == context.applicationInfo.uid) { localized.getString(R.string.shell_caller_denied) }
             check(Process.myUid() == 2000 || Process.myUid() == 0) { localized.getString(R.string.shell_requires_adb) }
