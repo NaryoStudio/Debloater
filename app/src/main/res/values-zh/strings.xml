@@ -229,7 +229,7 @@
     <string name="behavior_state_connecting">正在连接采集服务…</string>
     <string name="behavior_state_live">监测中 · 实时监听</string>
     <string name="behavior_state_snapshot">监测中 · 快照采样</string>
-    <string name="behavior_state_disconnected">连接已中断</string>
+    <string name="behavior_state_disconnected">监测服务未连接</string>
     <string name="behavior_state_unsupported">当前环境不支持采集</string>
     <string name="behavior_state_error">采集失败</string>
     <string name="behavior_state_limited">监测中 · 部分记录丢失</string>
@@ -245,7 +245,7 @@
     <string name="behavior_active_start">开始使用</string>
     <string name="behavior_root_sampling">当前 Root 通道采用快照采样；使用 Shizuku 通道时会优先尝试实时监听。</string>
     <string name="behavior_fallback_hint">实时监听暂不可用，已切换为快照采样。下方提供诊断详情。</string>
-    <string name="behavior_connect_help">请确认 Shizuku 已授权，再停止并重新开启监测。已有本地记录仍可查看。</string>
+    <string name="behavior_connect_help">正在尝试重新连接监测服务。若 Shizuku 未启动或未授权，请先处理；反复失败时可停止后重试。已有记录仍可查看。</string>
     <string name="behavior_unsupported_help">当前 Android 版本或设备未提供所需接口，已有记录仍可查看。</string>
     <string name="behavior_failed_help">未能确认采集成功，可在“数据来源与说明”中查看诊断。</string>
     <string name="behavior_explain_location">系统记录了位置访问或访问尝试，不能据此判断应用取得了多少个位置点。</string>

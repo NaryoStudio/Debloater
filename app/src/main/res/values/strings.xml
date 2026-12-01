@@ -229,7 +229,7 @@
     <string name="behavior_state_connecting">Connecting to the collector…</string>
     <string name="behavior_state_live">Monitoring · Live events</string>
     <string name="behavior_state_snapshot">Monitoring · Snapshot sampling</string>
-    <string name="behavior_state_disconnected">Connection interrupted</string>
+    <string name="behavior_state_disconnected">Collector disconnected</string>
     <string name="behavior_state_unsupported">Collection unsupported</string>
     <string name="behavior_state_error">Collection failed</string>
     <string name="behavior_state_limited">Monitoring · Some events were lost</string>
@@ -245,7 +245,7 @@
     <string name="behavior_active_start">Use started</string>
     <string name="behavior_root_sampling">This Root route currently uses snapshots. Live listening is attempted through the Shizuku route.</string>
     <string name="behavior_fallback_hint">Live listening is unavailable; snapshots are being used. Diagnostic details are shown below.</string>
-    <string name="behavior_connect_help">Authorize Shizuku, then stop and restart monitoring. Existing local records remain available.</string>
+    <string name="behavior_connect_help">Trying to reconnect the collector. Start and authorize Shizuku if needed; stop and restart monitoring if retries fail. Existing records remain available.</string>
     <string name="behavior_unsupported_help">This Android version or device does not expose the required interface. Existing records remain available.</string>
     <string name="behavior_failed_help">No successful collection was confirmed. Open Data source and limits for diagnostics.</string>
     <string name="behavior_explain_location">Android recorded location access or an attempt. This does not tell how many location fixes the app obtained.</string>

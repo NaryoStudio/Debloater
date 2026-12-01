@@ -1,4 +1,4 @@
-# v0.9.3-preview.3 应用行为 / App activity
+# v0.9.3-preview.4 应用行为 / App activity
 
 ## 中文
 
@@ -31,3 +31,13 @@ Counts represent saved observations, not actual access totals. Different sources
 ## Third-party notice
 
 Listener compatibility was researched and adapted from [Jiumi](https://github.com/ybblab/Jiumi), commit ba27a408601dafdcd3af55181861536fd18af4b6, under Apache-2.0. See [notice](licenses/JIUMI_NOTICE.md) and [license](licenses/JIUMI_LICENSE).
+
+## preview.4 连接修复 / Connection fixes
+
+应用管理与监测服务分别使用按 Android 用户区分的稳定 Shizuku tag。进程后缀不用于服务身份区分。修复两边因同一组件、不同版本号而互相替换的问题，停止监测不会移除管理服务。监测支持连接超时及最多三次退避重连；Shizuku 重启后重新绑定。管理服务连接超时后可点击状态重试，避免无限显示“连接中”。
+
+包名校验支持真实存在的单段系统包名，如 android、oplus，同时拒绝空白、Shell 元字符和命令选项。仍按精确包名与 Android 用户筛选记录。
+
+Management and monitoring bind independent, stable, per-user Shizuku tags. Process suffixes do not distinguish service identity. This prevents version changes and monitoring teardown from replacing or removing management. Binding times out and retries use a bounded backoff. Monitoring rebinds after Shizuku restarts. Single-segment system package names are accepted without accepting whitespace or shell syntax.
+
+SDK identity behavior verified from the upstream [connection cache](https://github.com/RikkaApps/Shizuku-API/blob/master/api/src/main/java/rikka/shizuku/ShizukuServiceConnections.java).

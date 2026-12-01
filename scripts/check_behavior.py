@@ -63,6 +63,15 @@ class BehaviorStorageTests(unittest.TestCase):
         old.execute(next(q for q in SQL if q.startswith('DROP TABLE')))
         self.assertEqual(old.execute('SELECT id,background,retained,stateKnown,source FROM events').fetchone(), (7,1,1,1,'snapshot'))
 
+    def test_management_and_monitoring_bind_distinct_sdk_tags(self):
+        java = ROOT / 'app/src/main/java/com/naryo/debloater'
+        management = (java / 'MainActivity.kt').read_text()
+        monitoring = (java / 'BehaviorMonitorService.kt').read_text()
+        self.assertIn('.tag(UserServiceIdentity.management(', management)
+        self.assertIn('.tag(UserServiceIdentity.monitoring(', monitoring)
+        self.assertNotIn('.tag(UserServiceIdentity.management(', monitoring)
+        self.assertNotIn('.tag(UserServiceIdentity.monitoring(', management)
+
     def test_localized_keys_and_format_placeholders_match(self):
         def strings(folder):
             root = ET.parse(ROOT / 'app/src/main/res' / folder / 'strings.xml').getroot()

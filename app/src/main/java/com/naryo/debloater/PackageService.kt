@@ -8,8 +8,6 @@ import android.os.Bundle
 import android.os.Process
 import kotlin.system.exitProcess
 
-internal val packageNamePattern = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
-
 class PackageService(private val context: Context) : IPackageService.Stub() {
     override fun destroy() = exitProcess(0)
 

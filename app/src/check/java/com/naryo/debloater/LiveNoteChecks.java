@@ -16,6 +16,24 @@ public final class LiveNoteChecks {
         try { LiveNote.Companion.parse(new Object[]{7,10001,"com.example.app",0,0}); }
         catch (IllegalArgumentException expected) { rejected = true; }
         expect(rejected);
-        System.out.println("4 AppOps callback compatibility checks passed");
+        expect(!UserServiceIdentity.management(0).equals(UserServiceIdentity.monitoring(0)));
+        expect(UserServiceIdentity.management(0).equals(UserServiceIdentity.management(0)));
+        expect(!UserServiceIdentity.monitoring(0).equals(UserServiceIdentity.monitoring(10)));
+        expect(PackageNamesKt.getPackageNamePattern().matches("android") &&
+            PackageNamesKt.getPackageNamePattern().matches("oplus") &&
+            PackageNamesKt.getPackageNamePattern().matches("com.example.app") &&
+            !PackageNamesKt.getPackageNamePattern().matches("com.example;id") &&
+            !PackageNamesKt.getPackageNamePattern().matches("oplus\n") &&
+            !PackageNamesKt.getPackageNamePattern().matches("--user"));
+        ServiceRetryPolicy retry = new ServiceRetryPolicy();
+        expect(Long.valueOf(1000).equals(retry.nextDelay(0)) && Long.valueOf(2000).equals(retry.nextDelay(1)) &&
+            Long.valueOf(4000).equals(retry.nextDelay(2)) && retry.nextDelay(3) == null);
+        retry.connected(4);
+        expect(retry.nextDelay(5) == null);
+        retry.connected(10);
+        expect(Long.valueOf(1000).equals(retry.nextDelay(30010)));
+        retry.reset();
+        expect(Long.valueOf(1000).equals(retry.nextDelay(30011)));
+        System.out.println("4 AppOps callback checks and 8 service/package regression checks passed");
     }
 }

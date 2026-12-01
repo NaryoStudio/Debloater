@@ -23,6 +23,39 @@ class BehaviorMonitorService : Service() {
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var remote: IPackageService? = null
     private var bound = false
+    @Volatile private var binding = false
+    private var listening = false
+    private val retry = ServiceRetryPolicy()
+    private val rebind = Runnable { bindCollector() }
+    private val bindingTimeout = Runnable {
+        if(binding && remote == null && !stopped) {
+            binding = false
+            if(bound) runCatching { Shizuku.unbindUserService(args, connection, false) }
+            bound = false
+            setAll("disconnected")
+            scheduleReconnect()
+        }
+    }
+    private val binderReceived = Shizuku.OnBinderReceivedListener {
+        main.post {
+            if(!stopped) {
+                retry.reset()
+                bindCollector()
+            }
+        }
+    }
+    private val binderDead = Shizuku.OnBinderDeadListener {
+        main.post {
+            if(!stopped) {
+                remote = null
+                binding = false
+                bound = false
+                main.removeCallbacks(bindingTimeout)
+                main.removeCallbacks(rebind)
+                setAll("disconnected")
+            }
+        }
+    }
     @Volatile private var stopped = false
     private val acknowledgements = mutableMapOf<String, String>()
     private val nextRead = mutableMapOf<String, Long>()
@@ -30,10 +63,51 @@ class BehaviorMonitorService : Service() {
     private val started = System.currentTimeMillis()
     private val store by lazy { BehaviorStore(this) }
     private val args by lazy { Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
-        .processNameSuffix("behavior_service").daemon(false).version(12) }
+        .tag(UserServiceIdentity.monitoring(android.os.Process.myUserHandle().hashCode()))
+        .processNameSuffix("behavior_service").daemon(false).version(UserServiceIdentity.VERSION) }
     private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, binder: IBinder) { remote = IPackageService.Stub.asInterface(binder) }
-        override fun onServiceDisconnected(name: ComponentName) { remote = null; setAll("disconnected") }
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if(stopped) return
+            main.removeCallbacks(bindingTimeout)
+            main.removeCallbacks(rebind)
+            retry.connected(android.os.SystemClock.elapsedRealtime())
+            binding = false
+            remote = IPackageService.Stub.asInterface(binder)
+            setAll("connecting")
+        }
+        override fun onServiceDisconnected(name: ComponentName) {
+            if(stopped) return
+            remote = null
+            binding = false
+            main.removeCallbacks(bindingTimeout)
+            setAll("disconnected")
+            scheduleReconnect()
+        }
+    }
+    private fun scheduleReconnect() {
+        if(stopped) return
+        main.removeCallbacks(rebind)
+        val delay = retry.nextDelay(android.os.SystemClock.elapsedRealtime()) ?: return
+        main.postDelayed(rebind,delay)
+    }
+    private fun bindCollector() {
+        if(stopped || binding || remote != null) return
+        if(!runCatching { Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)) {
+            setAll("disconnected")
+            return
+        }
+        try {
+            binding = true
+            setAll("connecting")
+            Shizuku.bindUserService(args, connection)
+            bound = true
+            main.removeCallbacks(bindingTimeout)
+            main.postDelayed(bindingTimeout,10_000)
+        } catch(error: Exception) {
+            binding = false
+            targets(this).forEach { state(it,"disconnected",error.message.orEmpty().take(1000)) }
+            scheduleReconnect()
+        }
     }
     private fun state(name: String, state: String, detail: String = "", source: String = "", success: Boolean = false) {
         val edit = preferences(this).edit().putString("state_$name", state).putString("detail_$name", detail)
@@ -66,7 +140,7 @@ class BehaviorMonitorService : Service() {
                         val result = if(route == "root") RootShell.behavior(this@BehaviorMonitorService, name)
                         else {
                             val service = remote
-                            if(service == null) { state(name,"disconnected"); continue }
+                            if(service == null) { state(name,if(binding) "connecting" else "disconnected"); continue }
                             service.execute("behavior-live", JSONObject().put("pkg",name)
                                 .put("ack",acknowledgements[name].orEmpty()).toString(), user, "en")
                         }
@@ -95,6 +169,9 @@ class BehaviorMonitorService : Service() {
                             else -> "error"
                         }
                         state(name, code, cause.message.orEmpty().take(1000))
+                        if(cause is android.os.DeadObjectException) main.post {
+                            if(!stopped) { remote = null; binding = false; scheduleReconnect() }
+                        }
                     }
                 }
                 if(!stopped) main.postDelayed(this, 1000)
@@ -121,11 +198,10 @@ class BehaviorMonitorService : Service() {
             .setContentTitle(getString(R.string.behavior_title)).setContentText(getString(R.string.behavior_notification))
             .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null, getString(R.string.behavior_stop_all), stop).build()).build())
         if(preferences(this).getString("route", "shizuku") != "root") {
-            runCatching {
-                check(Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED)
-                Shizuku.bindUserService(args, connection)
-                bound = true
-            }.onFailure { setAll("disconnected") }
+            listening = true
+            Shizuku.addBinderDeadListener(binderDead)
+            Shizuku.addBinderReceivedListenerSticky(binderReceived)
+            bindCollector()
         }
         main.postDelayed(tick, 1000)
     }
@@ -141,7 +217,14 @@ class BehaviorMonitorService : Service() {
         stopped = true
         running = false
         main.removeCallbacksAndMessages(null)
+        if(listening) {
+            Shizuku.removeBinderReceivedListener(binderReceived)
+            Shizuku.removeBinderDeadListener(binderDead)
+        }
+        // The monitoring tag is distinct from management, so removal cannot stop app management.
         if(bound) runCatching { Shizuku.unbindUserService(args, connection, true) }
+        remote = null
+        binding = false
         executor.execute { store.close() }
         executor.shutdown()
         setAll("stopped")

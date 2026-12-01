@@ -106,7 +106,29 @@ class MainActivity : Activity() {
     private var terminalRefresh: (() -> Unit)? = null
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
-            .processNameSuffix("package_service").daemon(false).version(10)
+            .tag(UserServiceIdentity.management(android.os.Process.myUserHandle().hashCode()))
+            .processNameSuffix("package_service").daemon(false).version(UserServiceIdentity.VERSION)
+    }
+    private val managementRetry = ServiceRetryPolicy()
+    private val retryManagement = Runnable { if(!isDestroyed && !isFinishing) connect() }
+    private val managementTimeout = Runnable {
+        if(binding && service == null && !isDestroyed && !isFinishing) {
+            binding = false
+            runCatching { Shizuku.unbindUserService(args, connection, false) }
+            scheduleManagementReconnect()
+        }
+    }
+    private fun scheduleManagementReconnect() {
+        if(isDestroyed || isFinishing) return
+        refreshHandler.removeCallbacks(retryManagement)
+        val delay = managementRetry.nextDelay(android.os.SystemClock.elapsedRealtime())
+        if(delay == null) {
+            status.text = getString(R.string.connection_failed)
+            status.setOnClickListener { connect(requestPermission = true) }
+        } else {
+            status.text = getString(R.string.connecting)
+            refreshHandler.postDelayed(retryManagement,delay)
+        }
     }
     private val refreshHandler = Handler(Looper.getMainLooper())
     private var inventoryReadAt = 0L
@@ -143,6 +165,10 @@ class MainActivity : Activity() {
     }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if(isDestroyed || isFinishing) return
+            refreshHandler.removeCallbacks(managementTimeout)
+            refreshHandler.removeCallbacks(retryManagement)
+            managementRetry.connected(android.os.SystemClock.elapsedRealtime())
             service = IPackageService.Stub.asInterface(binder)
             binding = false
             authorizeButton.visibility = View.GONE
@@ -164,8 +190,8 @@ class MainActivity : Activity() {
             invalidateDelegatedRoot()
             invalidateInventory()
             binding = false
-            status.text = getString(R.string.disconnected)
-            connect()
+            refreshHandler.removeCallbacks(managementTimeout)
+            if(!isDestroyed && !isFinishing) scheduleManagementReconnect()
         }
     }
 
@@ -536,6 +562,8 @@ class MainActivity : Activity() {
     }
 
     private fun connect(requestPermission: Boolean = false) {
+        if(isDestroyed || isFinishing) return
+        if(requestPermission) managementRetry.reset()
         try {
             status.setOnClickListener(null)
             status.isClickable = false
@@ -558,6 +586,8 @@ class MainActivity : Activity() {
                     binding = true
                     status.text = getString(R.string.connecting)
                     Shizuku.bindUserService(args, connection)
+                    refreshHandler.removeCallbacks(managementTimeout)
+                    refreshHandler.postDelayed(managementTimeout,10_000)
                 }
                 service != null -> status.text = getString(R.string.connected)
             }
@@ -1600,6 +1630,8 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         unregisterReceiver(packageChanges)
         refreshHandler.removeCallbacks(refreshInventory)
+        refreshHandler.removeCallbacks(managementTimeout)
+        refreshHandler.removeCallbacks(retryManagement)
         Shizuku.removeBinderReceivedListener(received)
         Shizuku.removeBinderDeadListener(dead)
         Shizuku.removeRequestPermissionResultListener(permission)
