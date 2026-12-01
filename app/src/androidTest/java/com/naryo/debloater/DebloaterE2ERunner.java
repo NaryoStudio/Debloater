@@ -35,6 +35,7 @@ public final class DebloaterE2ERunner extends Instrumentation {
             Intent launch = new Intent(target,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = (MainActivity) startActivitySync(launch);
             await("Shizuku and management must connect",45000, () -> Shizuku.pingBinder() && management() != null && management().asBinder().isBinderAlive());
+            checkpoint("management-connected");
             original = management().asBinder();
             assertManagement();
             screenshot("01-management");
@@ -45,6 +46,7 @@ public final class DebloaterE2ERunner extends Instrumentation {
             require(search.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,query),"Search text input failed");
             click("Debloater",15000);
             click("App activity",15000);
+            checkpoint("activity-page-opened");
             click("Start monitoring this app",10000);
             click("Shizuku",10000);
             SharedPreferences prefs = target.getSharedPreferences("behavior",Context.MODE_PRIVATE);
@@ -54,6 +56,7 @@ public final class DebloaterE2ERunner extends Instrumentation {
                 return prefs.getLong("last_"+pkg,0)>0 && ("live".equals(state)||"snapshot".equals(state)||"limited".equals(state));
             });
             assertManagement();
+            checkpoint("monitoring-collected-and-management-stable");
             screenshot("02-monitoring");
 
             // Exercise background/foreground without destroying/replacing the original Activity.
@@ -68,6 +71,7 @@ public final class DebloaterE2ERunner extends Instrumentation {
             // This detects the original bug: stopping one service must not kill or replace management.
             SystemClock.sleep(1000);
             assertManagement();
+            checkpoint("monitoring-stopped-and-management-stable");
             screenshot("03-monitoring-stopped");
 
             // A second start/stop detects stale service-cache callbacks left by teardown.
@@ -89,6 +93,9 @@ public final class DebloaterE2ERunner extends Instrumentation {
             result.putString("stream","DEBLOATER_E2E_FAIL\n"+trace);
             finish(Activity.RESULT_CANCELED,result);
         }
+    }
+    private void checkpoint(String name) {
+        Bundle status = new Bundle(); status.putString("stream","E2E_STAGE: "+name+"\n"); sendStatus(0,status);
     }
     private void require(boolean value,String message) { if(!value) throw new AssertionError(message); }
     private void await(String name,long timeout,Condition condition) throws Exception {
@@ -112,7 +119,7 @@ public final class DebloaterE2ERunner extends Instrumentation {
     }
     private AccessibilityNodeInfo find(AccessibilityNodeInfo node,String text,String cls) {
         if(node==null) return null;
-        boolean match=text!=null ? text.contentEquals(node.getText()==null?"":node.getText()) : cls.contentEquals(node.getClassName()==null?"":node.getClassName());
+        boolean match=text!=null ? text.equalsIgnoreCase(node.getText()==null?"":node.getText().toString()) : cls.contentEquals(node.getClassName()==null?"":node.getClassName());
         if(match) return node;
         for(int i=0;i<node.getChildCount();i++) { AccessibilityNodeInfo found=find(node.getChild(i),text,cls); if(found!=null) return found; }
         return null;
