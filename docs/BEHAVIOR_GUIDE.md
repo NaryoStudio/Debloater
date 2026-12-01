@@ -1,4 +1,4 @@
-# v0.9.3-preview.5 应用行为 / App activity
+# v0.9.3-preview.6 应用行为 / App activity
 
 ## 中文
 
@@ -16,7 +16,7 @@
 
 普通用户应先在实际设备核对采集状态。ColorOS 17 / Android 17 对隐藏 API 和权限的限制可能导致降级或不支持，构建通过不能替代设备验证。
 
-preview.5 将页面改为与 Debloater 一致的绿色综合卡片布局，突出采集状态、独立统计指标、区间与分类筛选，并以时间线卡片展示记录。长列表按需展开，支持深色主题。
+preview.5 将页面改为与 Debloater 一致的绿色综合卡片布局，突出采集状态、独立统计指标、区间与分类筛选，并以时间线卡片展示记录。长列表按需展开，支持深色主题。preview.6 继续统一系统记录页的来源筛选、范围说明、状态、日志阅读和底部操作，并将详情菜单调整为卡片式导航。
 
 ## English
 
@@ -28,7 +28,7 @@ Connection, live, snapshot, interrupted, unsupported, failed, lost-record and st
 
 The bounded live queue holds up to 2048 pending events. A batch is acknowledged only after the local transaction commits. Stable event IDs deduplicate replay without merging different events in the same millisecond. Overflow is reported as lost records. Database upgrades preserve existing snapshots. Retention is 30 days / 50,000 rows globally, with at most the newest 5,000 rows queried per period.
 
-Preview 5 refreshes the page with Debloater's green card styling, clearer collection status, separate metric cards, range and category filters, and a readable activity timeline. Long lists expand on demand and support dark mode.
+Preview 5 refreshes the page with Debloater's green card styling, clearer collection status, separate metric cards, range and category filters, and a readable activity timeline. Long lists expand on demand and support dark mode. Preview 6 updates system records with source filters, expandable scope notes, clear status, a readable log panel, and fixed actions, and applies card navigation to detail menus.
 
 Counts represent saved observations, not actual access totals. Different sources may describe the same activity. Empty periods do not prove inactivity. Signals do not reveal content, upload activity or intent. Network, Perfetto, continuous-use duration and built-in wireless ADB are not included. Device validation is still required.
 

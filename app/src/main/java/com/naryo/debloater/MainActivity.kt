@@ -32,6 +32,7 @@ import android.graphics.Typeface
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.ColorDrawable
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.view.Gravity
@@ -540,19 +541,66 @@ class MainActivity : Activity() {
         }
         layout.addView(pageHeader(title) { dialog.dismiss() })
         val list = ListView(this).apply {
-            background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
-            dividerHeight = dp(1)
-            adapter = object : ArrayAdapter<String>(this@MainActivity,
-                android.R.layout.simple_list_item_1, items.map { it.first }) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                    (super.getView(position, convertView, parent) as TextView).apply {
-                        textSize = 16f
-                        minHeight = dp(56)
-                        setPadding(dp(16), dp(14), dp(16), dp(14))
-                        setTextColor(adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+            background = ColorDrawable(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
+            divider = null
+            dividerHeight = 0
+            clipToPadding = false
+            setPadding(dp(16), dp(4), dp(16), dp(16))
+            adapter = object : BaseAdapter() {
+                override fun getCount() = items.size
+                override fun getItem(position: Int) = items[position].first
+                override fun getItemId(position: Int) = position.toLong()
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    val parts = getItem(position).split('\n', limit = 2)
+                    val row = (convertView as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(0, 0, 0, dp(8))
+                        val card = LinearLayout(this@MainActivity).apply {
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(16), dp(13), dp(14), dp(13))
+                            background = RippleDrawable(
+                                ColorStateList.valueOf(if (nightMode) 0x24FFFFFF else 0x24000000),
+                                surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt())), null)
+                        }
+                        val copy = column()
+                        copy.addView(label("", 16f, bold = true).apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        copy.addView(label("", 13f).apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            visibility = View.GONE
+                            maxLines = 3
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            setPadding(0, dp(4), 0, 0)
+                        })
+                        card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+                        card.addView(ImageView(this@MainActivity).apply {
+                            setImageResource(R.drawable.ic_chevron)
+                            setColorFilter(adaptive(0xFF5A6B61.toInt(), 0xFFB3C4B9.toInt()))
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(10) })
+                        addView(card, LinearLayout.LayoutParams(MATCH_PARENT, -2))
                     }
+                    val card = row.getChildAt(0) as LinearLayout
+                    val copy = card.getChildAt(0) as LinearLayout
+                    (copy.getChildAt(0) as TextView).text = parts[0]
+                    val subtitle = copy.getChildAt(1) as TextView
+                    subtitle.text = parts.getOrNull(1).orEmpty()
+                    subtitle.visibility = if (parts.size > 1) View.VISIBLE else View.GONE
+                    row.contentDescription = getItem(position).replace('\n', ' ')
+                    row.layoutParams = AbsListView.LayoutParams(MATCH_PARENT, -2)
+                    return row
+                }
             }
-            setOnItemClickListener { _, _, index, _ -> items[index].second() }
+            setOnItemClickListener { _, _, index, _ ->
+                if (index in items.indices) {
+                    val open = items[index].second
+                    dialog.dismiss()
+                    open()
+                }
+            }
         }
         layout.addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         dialog.setContentView(layout)
@@ -799,25 +847,82 @@ class MainActivity : Activity() {
             setBackgroundColor(adaptive(0xFFF2F6F3.toInt(), 0xFF121B17.toInt()))
         }
         layout.addView(pageHeader(getString(R.string.system_records)) { dialog.dismiss() })
-        layout.addView(label(name, 14f).apply { setTextIsSelectable(true) })
-        layout.addView(label(getString(R.string.system_records_scope), 13f).apply { setPadding(0, dp(8), 0, dp(8)) })
         val modes = listOf("system-logs" to R.string.system_events,
             "app-logs" to R.string.app_log_output, "exit-history" to R.string.exit_history)
-        val mode = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                modes.map { getString(it.second) })
-            minimumHeight = dp(48)
-            contentDescription = getString(R.string.log_source)
+        val content = column().apply { setPadding(0, dp(4), 0, dp(12)) }
+        layout.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        val appInfo = runCatching { packageManager.getApplicationInfo(name, 0) }.getOrNull()
+        val appTitle = appInfo?.let { runCatching { packageManager.getApplicationLabel(it).toString() }.getOrNull() }
+            ?.takeIf { it.isNotBlank() } ?: name
+        val identity = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
         }
-        layout.addView(mode)
-        val info = label(getString(R.string.system_records_initial), 13f)
-        layout.addView(info)
+        identity.addView(ImageView(this).apply {
+            setImageDrawable(runCatching { packageManager.getApplicationIcon(name) }.getOrNull())
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val identityText = column().apply { setPadding(dp(12), 0, 0, 0) }
+        identityText.addView(label(appTitle, 16f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        identityText.addView(label(name, 12f).apply {
+            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE; setTextIsSelectable(true)
+        })
+        identity.addView(identityText, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(identity)
+
+        content.addView(label(getString(R.string.log_source), 14f, true).apply {
+            setPadding(dp(2), dp(18), dp(2), dp(8))
+        })
+        var selectedMode = 0
+        val modeChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val modeScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(modeChips)
+        }
+        content.addView(modeScroll)
+
+        val info = label(getString(R.string.system_records_initial), 13f).apply {
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+            background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
+        }
+        content.addView(info, LinearLayout.LayoutParams(MATCH_PARENT, -2).apply { topMargin = dp(12) })
+        val scopeToggle = label(getString(R.string.system_records_about), 12f, true).apply {
+            setTextColor(adaptive(0xFF175C47.toInt(), 0xFFA5DDBF.toInt()))
+            setPadding(dp(2), dp(8), dp(2), dp(8))
+            isClickable = true
+            isFocusable = true
+        }
+        val scope = label(getString(R.string.system_records_scope), 12f).apply {
+            setTextColor(adaptive(0xFF61756A.toInt(), 0xFFB1C4BA.toInt()))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = surface(adaptive(0xFFE9F1EC.toInt(), 0xFF25352C.toInt()))
+            visibility = View.GONE
+        }
+        scopeToggle.setOnClickListener {
+            scope.visibility = if (scope.visibility == View.GONE) View.VISIBLE else View.GONE
+            scopeToggle.text = getString(if (scope.visibility == View.GONE) R.string.system_records_about
+                else R.string.system_records_about_hide)
+        }
+        content.addView(scopeToggle)
+        content.addView(scope)
         val output = label("", 13f).apply {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setTextColor(adaptive(0xFF25382E.toInt(), 0xFFD5E3D9.toInt()))
         }
-        layout.addView(ScrollView(this).apply { addView(output) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        val controls = LinearLayout(this)
+        val outputScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(output)
+        }
+        outputScroll.background = surface(adaptive(Color.WHITE, 0xFF1D2A24.toInt()))
+        content.addView(outputScroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val controls = LinearLayout(this).apply {
+            setPadding(0, dp(8), 0, dp(4))
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val refresh = action(getString(R.string.refresh)) {}
         val copy = action(getString(R.string.copy_log)) {
             (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
@@ -825,22 +930,28 @@ class MainActivity : Activity() {
             android.widget.Toast.makeText(this, R.string.log_copied, android.widget.Toast.LENGTH_SHORT).show()
         }.apply { isEnabled = false }
         controls.addView(refresh, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(copy, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         layout.addView(controls)
         fun read() {
             if (!refresh.isEnabled) return
-            val selected = modes[mode.selectedItemPosition]
+            val selected = modes[selectedMode]
             refresh.isEnabled = false
-            mode.isEnabled = false
             copy.isEnabled = false
             info.text = getString(R.string.reading_system_records)
+            for (index in 0 until modeChips.childCount) {
+                val view = modeChips.getChildAt(index)
+                view.alpha = if (index == selectedMode) 0.62f else 0.42f
+                view.isEnabled = false
+            }
             run(selected.first, name, failed = { error ->
                 if (dialog.isShowing) {
                     output.text = error
                     info.text = getString(R.string.operation_incomplete)
                     refresh.isEnabled = true
-                    mode.isEnabled = true
                     copy.isEnabled = true
+                    for (index in 0 until modeChips.childCount) {
+                        modeChips.getChildAt(index).apply { alpha = 1f; isEnabled = true }
+                    }
                 }
             }) { result ->
                 if (!dialog.isShowing) return@run
@@ -852,17 +963,52 @@ class MainActivity : Activity() {
                     if (result.getBoolean("timedOut")) getString(R.string.execution_timeout) else "")
                     .filter { it.isNotBlank() }.joinToString("\n")
                 refresh.isEnabled = true
-                mode.isEnabled = true
                 copy.isEnabled = true
+                for (index in 0 until modeChips.childCount) {
+                    modeChips.getChildAt(index).apply { alpha = 1f; isEnabled = true }
+                }
+                outputScroll.post { outputScroll.scrollTo(0, 0) }
             }
+        }
+        modes.forEachIndexed { index, item ->
+            modeChips.addView(TextView(this).apply {
+                text = getString(item.second)
+                textSize = 13f
+                gravity = Gravity.CENTER
+                minHeight = dp(40)
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+                isClickable = true
+                isFocusable = true
+                contentDescription = getString(R.string.log_source) + ": " + text
+                background = RippleDrawable(ColorStateList.valueOf(if (nightMode) 0x24FFFFFF else 0x24000000),
+                    surface(adaptive(0xFFE8F2EC.toInt(), 0xFF2B4237.toInt())), null)
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) }
+                fun paintSelection() {
+                    val selected = selectedMode == index
+                    setTextColor(if (selected) adaptive(Color.WHITE, 0xFF10291E.toInt())
+                        else adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+                    background = RippleDrawable(ColorStateList.valueOf(if (nightMode) 0x24FFFFFF else 0x24000000),
+                        surface(if (selected) adaptive(0xFF175C47.toInt(), 0xFFA5DDBF.toInt())
+                            else adaptive(0xFFE8F2EC.toInt(), 0xFF2B4237.toInt())), null)
+                }
+                paintSelection()
+                setOnClickListener {
+                    if (!refresh.isEnabled) return@setOnClickListener
+                    selectedMode = index
+                    for (chipIndex in 0 until modeChips.childCount) {
+                        val chip = modeChips.getChildAt(chipIndex) as TextView
+                        chip.setTextColor(if (chipIndex == selectedMode) adaptive(Color.WHITE, 0xFF10291E.toInt())
+                            else adaptive(0xFF173229.toInt(), 0xFFE3F2E9.toInt()))
+                        chip.background = RippleDrawable(ColorStateList.valueOf(if (nightMode) 0x24FFFFFF else 0x24000000),
+                            surface(if (chipIndex == selectedMode) adaptive(0xFF175C47.toInt(), 0xFFA5DDBF.toInt())
+                                else adaptive(0xFFE8F2EC.toInt(), 0xFF2B4237.toInt())), null)
+                    }
+                    output.text = getString(R.string.system_records_initial)
+                    read()
+                }
+            })
         }
         refresh.setOnClickListener { read() }
-        mode.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (dialog.isShowing) read()
-            }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-        }
         dialog.setContentView(layout)
         dialog.show()
         dialog.window?.let {

@@ -160,6 +160,8 @@
     <string name="exit_history_requires_30">进程退出记录需要 Android 11 或更高版本。</string>
     <string name="log_source">日志来源</string>
     <string name="system_records_initial">选择来源后点击刷新。</string>
+    <string name="system_records_about">查看记录范围说明</string>
+    <string name="system_records_about_hide">收起记录范围说明</string>
     <string name="copy_log">复制日志</string>
     <string name="log_copied">日志已复制</string>
     <string name="reading_system_records">正在读取系统记录…</string>

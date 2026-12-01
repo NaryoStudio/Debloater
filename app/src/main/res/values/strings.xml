@@ -160,6 +160,8 @@
     <string name="exit_history_requires_30">Process exit history requires Android 11 or later.</string>
     <string name="log_source">Log source</string>
     <string name="system_records_initial">Choose a source and refresh.</string>
+    <string name="system_records_about">About these records</string>
+    <string name="system_records_about_hide">Hide record details</string>
     <string name="copy_log">Copy log</string>
     <string name="log_copied">Log copied</string>
     <string name="reading_system_records">Reading system records…</string>
