@@ -55,6 +55,18 @@ internal object RootShell {
         }
     }
 
+    fun behavior(context: Context, name: String): Bundle {
+        require(packageNamePattern.matches(name))
+        val identity = probe()
+        check(identity.getBoolean("rootGranted")) { "Root authorization unavailable" }
+        fun quote(value: String) = "'" + value.replace("'", "'\"'\"'") + "'"
+        val command = "CLASSPATH=" + quote(context.applicationInfo.sourceDir) +
+            " /system/bin/app_process /system/bin com.naryo.debloater.BehaviorSnapshotMain " + name +
+            " " + android.os.Process.myUserHandle().hashCode()
+        return if (alreadyRoot) executeCommand("/system/bin/sh", "-c", command)
+            else executeCommand(checkNotNull(executable), "-c", command)
+    }
+
     fun uninstall(name: String, user: Int, localized: Context): Bundle {
         require(packageNamePattern.matches(name) && user >= 0)
         val started = SystemClock.elapsedRealtime()

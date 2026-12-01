@@ -369,6 +369,14 @@ class MainActivity : Activity() {
                 getString(R.string.shell_history) to { showOperationHistory(filter = "shell") }
             ))
         })
+        panel.addView(action(getString(R.string.behavior_title)) {
+            dialog.dismiss()
+            val monitored = BehaviorMonitorService.targets(this).toList()
+            if (monitored.isEmpty()) showResult(getString(R.string.behavior_title), getString(R.string.behavior_entry_help))
+            else showMenu(getString(R.string.behavior_title), monitored.map { name ->
+                name to { BehaviorPage(this, ::pageHeader, { window, view -> fitSystemAreas(window, view, 16, 8) }, rootMode == "app").show(name) }
+            })
+        })
         val preferences = getSharedPreferences("settings", MODE_PRIVATE)
         val keys = listOf("system", "zh", "en")
         val names = arrayOf(getString(R.string.follow_system), "简体中文", "English")
@@ -720,6 +728,9 @@ class MainActivity : Activity() {
                 }
             }
             val diagnostics = group(R.string.diagnostics_group)
+            row(diagnostics, R.string.behavior_title) {
+                BehaviorPage(this, ::pageHeader, { window, view -> fitSystemAreas(window, view, 16, 8) }, rootMode == "app").show(name)
+            }
             row(diagnostics, R.string.system_records) { showSystemRecords(name) }
             row(diagnostics, R.string.operation_history) { showOperationHistory(name) }
             row(diagnostics, R.string.technical_details) {

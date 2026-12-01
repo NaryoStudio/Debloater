@@ -19,6 +19,14 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
             setLocale(if (language == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)
         }
         val localized = context.createConfigurationContext(config)
+        if (operation == "behavior-snapshot") {
+            check(Binder.getCallingUid() == context.applicationInfo.uid)
+            require(expectedUser >= 0)
+            return Bundle().apply {
+                putInt("exit", 0)
+                putString("output", BehaviorSnapshot.read(context, packageName, expectedUser))
+            }
+        }
         if (operation == "root-probe" || operation == "root-uninstall") {
             check(Binder.getCallingUid() == context.applicationInfo.uid) { localized.getString(R.string.shell_caller_denied) }
             check(Process.myUid() == 2000 || Process.myUid() == 0) { localized.getString(R.string.shell_requires_adb) }
