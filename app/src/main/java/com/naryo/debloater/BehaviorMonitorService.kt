@@ -60,6 +60,7 @@ class BehaviorMonitorService : Service() {
                     if(stopped || name !in targets(this@BehaviorMonitorService)) continue
                     if(android.os.SystemClock.elapsedRealtime() < (nextRead[name] ?: 0L)) continue
                     nextRead[name] = android.os.SystemClock.elapsedRealtime() + 15_000
+                    if(android.os.Build.VERSION.SDK_INT < 29) { state(name,"unsupported"); continue }
                     try {
                         val route = preferences(this@BehaviorMonitorService).getString("route", "shizuku")
                         val result = if(route == "root") RootShell.behavior(this@BehaviorMonitorService, name)

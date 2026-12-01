@@ -46,6 +46,7 @@ internal object BehaviorLive {
 
         init {
             try {
+                if (android.os.Build.VERSION.SDK_INT < 30) throw UnsupportedOperationException("Live AppOps requires Android 11+")
                 check(context.checkSelfPermission("android.permission.WATCH_APPOPS") == PackageManager.PERMISSION_GRANTED) {
                     "WATCH_APPOPS unavailable"
                 }
