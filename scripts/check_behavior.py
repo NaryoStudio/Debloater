@@ -15,7 +15,7 @@ class BehaviorStorageTests(unittest.TestCase):
         for query in SQL:
             if query.startswith('CREATE '):
                 self.db.execute(query)
-        self.insert = next(q for q in SQL if q.startswith('INSERT OR IGNORE INTO events'))
+        self.insert = next(q for q in SQL if 'retained) VALUES' in q)
 
     def test_repeated_samples_do_not_inflate_counts(self):
         row = ('com.example.app', 10001, 'android:camera', 1000, 0, 0, 0)
@@ -40,6 +40,28 @@ class BehaviorStorageTests(unittest.TestCase):
             self.db.execute(self.insert, (pkg, 10001, 'android:camera', 1000, 0, 0, 0))
         self.db.execute('DELETE FROM events WHERE pkg=?', ('com.example.a',))
         self.assertEqual(self.db.execute('SELECT pkg FROM events').fetchall(), [('com.example.b',)])
+
+    def test_live_replay_deduplicates_but_same_millisecond_events_are_distinct(self):
+        query = next(q for q in SQL if 'eventKey,kind) VALUES' in q)
+        row = ('com.example.app', 10001, 'android:camera', 1000, 0, 0, 0, 0, 'live', 'session:1', 'noted')
+        self.db.execute(query, row)
+        self.db.execute(query, row)
+        self.db.execute(query, row[:9] + ('session:2', 'noted'))
+        self.assertEqual(self.db.execute('SELECT COUNT(*) FROM events').fetchone()[0], 2)
+        self.assertEqual(self.db.execute('SELECT SUM(stateKnown) FROM events').fetchone()[0], 0)
+
+    def test_upgrade_preserves_existing_snapshots(self):
+        old = sqlite3.connect(':memory:')
+        old.execute('CREATE TABLE events(id INTEGER PRIMARY KEY, pkg TEXT NOT NULL, uid INTEGER NOT NULL, op TEXT NOT NULL, at INTEGER NOT NULL, background INTEGER NOT NULL, denied INTEGER NOT NULL, retained INTEGER NOT NULL, UNIQUE(pkg,uid,op,at,background,denied))')
+        old.execute("INSERT INTO events VALUES(7,'com.example.app',10001,'android:camera',1000,1,0,1)")
+        old.execute(next(q for q in SQL if q.startswith('ALTER TABLE')))
+        old.execute(next(q for q in SQL if q.startswith('DROP INDEX')))
+        for query in SQL:
+            if query.startswith('CREATE '):
+                old.execute(query)
+        old.execute(next(q for q in SQL if q.startswith('INSERT INTO events(')))
+        old.execute(next(q for q in SQL if q.startswith('DROP TABLE')))
+        self.assertEqual(old.execute('SELECT id,background,retained,stateKnown,source FROM events').fetchone(), (7,1,1,1,'snapshot'))
 
     def test_localized_keys_and_format_placeholders_match(self):
         def strings(folder):

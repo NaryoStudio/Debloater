@@ -1,42 +1,33 @@
-# v0.9.3 应用行为 / App activity
-
-> 开发预览版，尚未合入 main。Development preview; not merged into main.
+# v0.9.3-preview.3 应用行为 / App activity
 
 ## 中文
 
-进入应用详情 → 记录与诊断 → 应用行为，点击“开启此应用监测”。可以通过已授权的 Shizuku 启动采样；应用自身获得 Root 授权时，也可以选择 Root。Root 模式通过已验证的 su 环境运行只读采集，不需要 Shizuku。以 Root 启动的 Shizuku 也能使用 Shizuku 通道。
+入口：应用详情 → 记录与诊断 → 应用行为。
 
-- 主动监测最多 8 个应用，每轮结束后约 15 秒采样一次。服务会显示通知，可随时全部停止。
-- AppOps 返回系统保留的最近前台访问、后台访问及拒绝时间。只统计 SELF 归因，不将代理访问重复归给目标应用。
-- 精确时间戳与 UID、操作类型、前后台、拒绝状态组成去重键。重复采样不会增加记录数。
-- 监测之前的系统记录标为“本次监测前的系统保留记录”，不冒充实时捕获。
-- 本次、今天、7 天、30 天筛选，分类点击联动图表和时间轴。时间轴自动加载更多。
-- 拒绝记录不推断前后台。持续运行的操作不会虚构为每次采样一次访问。
-- 本地数据库与最近 50 条管理/Shell 操作日志分开。保存最多 30 天、全局上限 50,000 条。当前窗口最多查询最新 5,000 条，超过时不代表完整统计。
-- 无记录、无法采集和监测停止有独立提示。空白图表不证明没有行为。快照可能漏掉两次采样之间的重复访问，记录数只代表观察下限。
-- 进程被系统结束、手机重启或应用升级后不会自动开始监测。请重新开启。授权断开后显示错误，恢复连接后重新开启监测。
-- 清除本地记录不会清除 Android 的 AppOps 记录，因此采样开启时可能重新导入。
+- Shizuku 通道优先尝试 AppOps 访问通知和使用开始事件。只有两类监听都注册成功时显示“实时监听”，否则降级到快照采样。当前直接 Root 通道仍使用快照，页面明确展示采集方式。
+- 实时事件约每 3 秒写入本地，快照约每 15 秒采样。最多同时监测 8 个应用。通知栏可停止全部监测。进程结束或重启后不自动恢复。
+- 分别显示连接中、实时监听、快照采样、连接中断、当前环境不支持、采集失败、部分记录丢失、已停止，以及最近成功采集时间。失败时不显示为“没有行为”。
+- 实时回调无法可靠确定前后台时标为“前后台状态未知”，不会计入后台次数。拒绝记录不推断前后台。
+- 分类提供通俗说明。点击时间轴记录可看解释，原始操作名等信息默认折叠在“技术详情”中。
+- 实时队列最多保留 2048 条待写入事件。客户端在本地事务提交后才确认消费；重复投递通过事件 ID 去重。相同毫秒的不同事件不会错误合并。队列溢出明确显示部分记录丢失。
+- 数据库升级保留原有快照和覆盖记录。保留最多 30 天、全局最多 50,000 条；所选时段最多显示最新 5,000 条。列表自动分页。
+- 统计的是观察记录数量，不等于实际访问总次数。实时事件和系统快照可能描述同一行为，不能直接相加解释为真实访问次数。空白时段不证明没有行为。
+- 无法通过访问通知判断应用取得了什么内容、是否上传、用于什么目的。暂不包含网络、Perfetto、连续使用时长和内置无线 ADB。
 
-### 当前范围
-
-支持位置、摄像头、麦克风、剪贴板、联系人与账户、短信、电话信息、日历、文件与媒体、传感器与运动、附近设备及其他 AppOps 分类。类别是否有数据由系统提供的 AppOps 决定。
-
-本预览不包含 Perfetto、网络连接/域名监测、完整 AppOps 历史计数或独立无线 ADB 配对。不会声称与揪咪覆盖完全一致。需在实际 ColorOS 17 / Android 17 设备核实隐藏 API 与厂商权限限制，构建检查无法替代设备验证。
+普通用户应先在实际设备核对采集状态。ColorOS 17 / Android 17 对隐藏 API 和权限的限制可能导致降级或不支持，构建通过不能替代设备验证。
 
 ## English
 
-Open an app → Records and diagnostics → App activity → Start monitoring this app. Choose authorized Shizuku, or Root when the app itself has verified Root access. Root uses the verified su environment to run a read-only snapshot process without Shizuku. Root-started Shizuku also works through the Shizuku route.
+Open an app → Records and diagnostics → App activity.
 
-Monitoring is opt-in, limited to eight selected apps, and samples about 15 seconds after each round. A foreground notification allows stopping all monitoring. No automatic restart after reboot, process death or upgrade.
+The Shizuku route attempts both AppOps access notifications and use-start listeners. It reports live mode only when both register; otherwise it falls back to snapshots. The direct Root route currently uses snapshots. Live batches are saved about every 3 seconds, snapshots about every 15 seconds, for up to eight selected apps.
 
-AppOps exposes retained foreground, background and rejection timestamps. SELF attribution avoids counting proxy accesses for the target. Exact timestamp/UID/operation/state keys deduplicate repeated reads. Entries before the monitoring session are labelled as Android-retained. Rejection state is unknown. Continuous operations are not counted once per poll.
+Connection, live, snapshot, interrupted, unsupported, failed, lost-record and stopped states are distinct. The UI shows the last successful collection time. Unknown app state is labelled explicitly and excluded from background counts. Category descriptions use plain language; raw operation details are collapsed.
 
-Session, today, seven-day and thirty-day filters share category selection, a bucket chart and an automatically paged timeline. The separate local database retains at most 30 days and 50,000 rows globally. The UI queries at most the newest 5,000 rows per window. The existing last-50 management/Shell history remains independent.
+The bounded live queue holds up to 2048 pending events. A batch is acknowledged only after the local transaction commits. Stable event IDs deduplicate replay without merging different events in the same millisecond. Overflow is reported as lost records. Database upgrades preserve existing snapshots. Retention is 30 days / 50,000 rows globally, with at most the newest 5,000 rows queried per period.
 
-Counts are lower bounds. Repeated accesses between samples can be missed. Empty periods are not evidence of inactivity. Connection errors, stopped monitoring and missing coverage are reported explicitly. Clearing local data does not erase system AppOps data and retained entries may be imported again.
+Counts represent saved observations, not actual access totals. Different sources may describe the same activity. Empty periods do not prove inactivity. Signals do not reveal content, upload activity or intent. Network, Perfetto, continuous-use duration and built-in wireless ADB are not included. Device validation is still required.
 
-This preview does not include Perfetto, network/domain monitoring, full historical AppOps counters or built-in wireless ADB pairing. Actual coverage must be checked on the target Android/ColorOS version; successful compilation does not establish device compatibility.
+## Third-party notice
 
-## Design provenance
-
-The AppOps/shell collection approach was researched from [Jiumi](https://github.com/ybblab/Jiumi), reviewed at commit `ba27a408601dafdcd3af55181861536fd18af4b6`. This preview uses a separate Debloater implementation and does not bundle Jiumi source or binaries.
+Listener compatibility was researched and adapted from [Jiumi](https://github.com/ybblab/Jiumi), commit ba27a408601dafdcd3af55181861536fd18af4b6, under Apache-2.0. See [notice](licenses/JIUMI_NOTICE.md) and [license](licenses/JIUMI_LICENSE).

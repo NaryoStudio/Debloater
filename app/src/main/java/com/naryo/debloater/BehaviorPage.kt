@@ -52,14 +52,38 @@ internal class BehaviorPage(private val activity: Activity,
         val appLabel = runCatching { activity.packageManager.getApplicationLabel(activity.packageManager.getApplicationInfo(name, 0)).toString() }.getOrDefault(name)
         appRow.addView(text(appLabel + "\n" + name, 16f), LinearLayout.LayoutParams(0,-2,1f))
         top.addView(appRow)
-        val status = text("")
+        val status = text("").apply {
+            background = GradientDrawable().apply {
+                setColor(if(dark) 0xFF233D30.toInt() else 0xFFE1F1E8.toInt())
+                cornerRadius = dp(16).toFloat()
+            }
+            minimumHeight = dp(64)
+        }
+        fun stateCode(): String = if(BehaviorMonitorService.running && name in BehaviorMonitorService.targets(activity))
+            BehaviorMonitorService.preferences(activity).getString("state_$name","connecting").orEmpty() else "stopped"
+        fun stateTitle(code: String): String = s(when(code) {
+            "live" -> R.string.behavior_state_live
+            "snapshot" -> R.string.behavior_state_snapshot
+            "connecting" -> R.string.behavior_state_connecting
+            "disconnected" -> R.string.behavior_state_disconnected
+            "unsupported" -> R.string.behavior_state_unsupported
+            "error" -> R.string.behavior_state_error
+            "limited" -> R.string.behavior_state_limited
+            else -> R.string.behavior_stopped
+        })
         top.addView(status)
         top.addView(text(s(R.string.behavior_source_hint)).apply { setTextColor(muted) })
         top.addView(Button(activity).apply {
             text = s(R.string.behavior_source_details)
             setOnClickListener {
                 AlertDialog.Builder(activity).setTitle(R.string.behavior_source_details)
-                    .setMessage(R.string.behavior_limitations).setPositiveButton(R.string.close,null).show()
+                    .setMessage(s(R.string.behavior_limitations) + "\n\n" + stateTitle(stateCode()) + "\n" +
+                        BehaviorMonitorService.preferences(activity).getString("detail_$name","").orEmpty().let { detail ->
+                            when { detail == "root_snapshot" -> s(R.string.behavior_root_sampling)
+                                detail.isNotBlank() -> (if(stateCode() == "snapshot") s(R.string.behavior_fallback_hint) + "\n" else "") + detail
+                                else -> "" }
+                        })
+                    .setPositiveButton(R.string.close,null).show()
             }
         })
         val toggle = Button(activity)
@@ -78,6 +102,8 @@ internal class BehaviorPage(private val activity: Activity,
         top.addView(categories)
         val clear = Button(activity).apply { text = s(R.string.behavior_clear) }
         top.addView(clear)
+        val categoryExplanation = text("").apply { setTextColor(muted) }
+        top.addView(categoryExplanation)
         val timelineTitle = text(s(R.string.behavior_timeline), 18f)
         top.addView(timelineTitle)
         list.addHeaderView(top, null, false)
@@ -98,7 +124,8 @@ internal class BehaviorPage(private val activity: Activity,
                 val e = getItem(position)
                 view.text = BehaviorCategories.title(activity, BehaviorCategories.key(e.op)) + " · " +
                     DateFormat.getDateFormat(activity).format(Date(e.at)) + " " + DateFormat.getTimeFormat(activity).format(Date(e.at)) +
-                    "\n" + e.op + "\n" + s(if(e.denied) R.string.behavior_denied else if(e.background) R.string.behavior_background else R.string.behavior_foreground) +
+                    "\n" + s(if(e.denied) R.string.behavior_denied else if(!e.stateKnown) R.string.behavior_unknown_state else if(e.background) R.string.behavior_background else R.string.behavior_foreground) +
+                    " · " + s(if(e.source == "live") R.string.behavior_source_live else R.string.behavior_source_snapshot) +
                     if(e.retained) " · " + s(R.string.behavior_retained) else ""
                 return view
             }
@@ -106,14 +133,16 @@ internal class BehaviorPage(private val activity: Activity,
         list.adapter = adapter
         fun render() {
             visible = all.filter { category == null || BehaviorCategories.key(it.op) == category }
-            summary.text = s(R.string.behavior_summary, visible.size, visible.count { it.background && !it.denied }, visible.count { it.denied })
+            summary.text = s(R.string.behavior_summary, visible.size, visible.count { it.stateKnown && it.background && !it.denied }, visible.count { it.denied })
             chart.update(visible, when(ranges.selectedItemPosition) { 2 -> 7; 3 -> 30; else -> 1 })
             chart.contentDescription = summary.text
             timelineTitle.text = s(if(visible.isEmpty()) R.string.behavior_empty else R.string.behavior_timeline)
+            categoryExplanation.text = category?.let { BehaviorCategories.description(activity, it) }.orEmpty()
             adapter.notifyDataSetChanged()
         }
         fun read() {
             if(closed || loading) return
+            if(activity.isDestroyed || activity.isFinishing) { dialog.dismiss(); return }
             loading = true
             val token = ++generation
             val range = ranges.selectedItemPosition
@@ -133,9 +162,20 @@ internal class BehaviorPage(private val activity: Activity,
                         all = rows
                         val enabled = BehaviorMonitorService.running && name in BehaviorMonitorService.targets(activity)
                         toggle.text = s(if(enabled) R.string.behavior_stop else R.string.behavior_start)
-                        status.text = s(if(enabled) R.string.behavior_collecting else R.string.behavior_stopped) +
-                            " · AppOps · " + s(R.string.behavior_samples, samples) + "\n" +
-                            BehaviorMonitorService.preferences(activity).getString("status_$name", s(R.string.behavior_no_coverage))
+                        val prefs = BehaviorMonitorService.preferences(activity)
+                        val code = stateCode()
+                        val at = prefs.getLong("last_$name",0)
+                        val last = if(at > 0) s(R.string.behavior_last_success,
+                            DateFormat.getDateFormat(activity).format(Date(at)) + " " + DateFormat.getTimeFormat(activity).format(Date(at)))
+                            else s(R.string.behavior_waiting_first)
+                        val help = when(code) {
+                            "disconnected" -> s(R.string.behavior_connect_help)
+                            "unsupported" -> s(R.string.behavior_unsupported_help)
+                            "error" -> s(R.string.behavior_failed_help)
+                            else -> ""
+                        }
+                        status.text = stateTitle(code) + "\n" + last + if(help.isBlank()) "" else "\n" + help
+                        status.contentDescription = status.text
                         categories.removeAllViews()
                         categories.addView(Button(activity).apply { text = s(R.string.behavior_all); setOnClickListener { category=null; limit=30; render() } })
                         rows.groupBy { BehaviorCategories.key(it.op) }.entries.sortedByDescending { it.value.size }.forEach { (key, entries) ->
@@ -145,6 +185,7 @@ internal class BehaviorPage(private val activity: Activity,
                             })
                         }
                         render()
+                        if(rows.isEmpty() && code in setOf("live","snapshot","limited")) timelineTitle.text = s(R.string.behavior_empty_explanation)
                     }.onFailure { status.text = it.message }
                 }
             }
@@ -169,7 +210,7 @@ internal class BehaviorPage(private val activity: Activity,
                         }
                         if(!BehaviorMonitorService.running) current.clear()
                         current.add(name)
-                        val edit = prefs.edit().putStringSet("targets", current).putString("route", route)
+                        val edit = prefs.edit().putStringSet("targets", current).putString("route", route).putString("state_$name","connecting")
                         if(!BehaviorMonitorService.running) edit.putLong("started",System.currentTimeMillis())
                         edit.apply()
                         if(Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
@@ -189,6 +230,28 @@ internal class BehaviorPage(private val activity: Activity,
         ranges.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { category=null; limit=30; read() }
+        }
+        list.setOnItemClickListener { _, _, position, _ ->
+            val e = visible.getOrNull(position - list.headerViewsCount) ?: return@setOnItemClickListener
+            val body = column()
+            body.addView(text(BehaviorCategories.description(activity, BehaviorCategories.key(e.op))))
+            body.addView(text(s(if(e.kind == "active_start") R.string.behavior_active_start else R.string.behavior_access_attempt)))
+            val detail = text(
+                e.op + "\n" + name + "\n" +
+                DateFormat.getDateFormat(activity).format(Date(e.at)) + " " + DateFormat.getTimeFormat(activity).format(Date(e.at)) + "\n" +
+                s(if(e.source == "live") R.string.behavior_source_live else R.string.behavior_source_snapshot) + "\n" +
+                s(if(e.denied) R.string.behavior_denied else if(!e.stateKnown) R.string.behavior_unknown_state else if(e.background) R.string.behavior_background else R.string.behavior_foreground)
+            ).apply { visibility = View.GONE; setTextIsSelectable(true) }
+            body.addView(Button(activity).apply {
+                text = s(R.string.behavior_technical_details)
+                setOnClickListener {
+                    detail.visibility = if(detail.visibility == View.GONE) View.VISIBLE else View.GONE
+                    text = s(if(detail.visibility == View.GONE) R.string.behavior_technical_details else R.string.behavior_hide_details)
+                }
+            })
+            body.addView(detail)
+            AlertDialog.Builder(activity).setTitle(BehaviorCategories.title(activity,BehaviorCategories.key(e.op)))
+                .setView(ScrollView(activity).apply { addView(body) }).setPositiveButton(R.string.close,null).show()
         }
         list.setOnScrollListener(object : AbsListView.OnScrollListener {
             override fun onScrollStateChanged(view: AbsListView?, state: Int) = Unit

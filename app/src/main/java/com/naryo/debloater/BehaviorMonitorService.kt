@@ -15,6 +15,7 @@ import android.os.Looper
 import android.content.pm.PackageManager
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 /** Explicit, user-started monitoring. Never restarts silently after process death/reboot. */
 class BehaviorMonitorService : Service() {
@@ -23,46 +24,81 @@ class BehaviorMonitorService : Service() {
     @Volatile private var remote: IPackageService? = null
     private var bound = false
     @Volatile private var stopped = false
+    private val acknowledgements = mutableMapOf<String, String>()
+    private val nextRead = mutableMapOf<String, Long>()
+    private var knownTargets = emptySet<String>()
     private val started = System.currentTimeMillis()
     private val store by lazy { BehaviorStore(this) }
     private val args by lazy { Shizuku.UserServiceArgs(ComponentName(this, PackageService::class.java))
-        .processNameSuffix("behavior_service").daemon(false).version(11) }
+        .processNameSuffix("behavior_service").daemon(false).version(12) }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) { remote = IPackageService.Stub.asInterface(binder) }
-        override fun onServiceDisconnected(name: ComponentName) { remote = null; report(getString(R.string.behavior_connection_lost)) }
+        override fun onServiceDisconnected(name: ComponentName) { remote = null; setAll("disconnected") }
     }
+    private fun state(name: String, state: String, detail: String = "", source: String = "", success: Boolean = false) {
+        val edit = preferences(this).edit().putString("state_$name", state).putString("detail_$name", detail)
+        if(source.isNotBlank()) edit.putString("source_$name", source)
+        if(success) edit.putLong("last_$name", System.currentTimeMillis())
+        edit.apply()
+    }
+    private fun setAll(value: String) { targets(this).forEach { state(it, value) } }
     private val tick = object : Runnable {
         override fun run() {
             if(stopped) return
             val names = targets(this@BehaviorMonitorService)
             if(names.isEmpty()) { stopSelf(); return }
             executor.execute {
+                val user = android.os.Process.myUserHandle().hashCode()
+                for(name in knownTargets - names) {
+                    runCatching { remote?.execute("behavior-stop", JSONObject().put("pkg",name).toString(), user, "en") }
+                    acknowledgements.remove(name)
+                    nextRead.remove(name)
+                    state(name, "stopped")
+                }
+                knownTargets = names
                 for(name in names) {
                     if(stopped || name !in targets(this@BehaviorMonitorService)) continue
+                    if(android.os.SystemClock.elapsedRealtime() < (nextRead[name] ?: 0L)) continue
+                    nextRead[name] = android.os.SystemClock.elapsedRealtime() + 15_000
                     try {
-                        val result = when(preferences(this@BehaviorMonitorService).getString("route", "shizuku")) {
-                            "root" -> RootShell.behavior(this@BehaviorMonitorService, name)
-                            else -> {
-                                val service = remote ?: error(getString(R.string.behavior_connection_lost))
-                                service.execute("behavior-snapshot", name, android.os.Process.myUserHandle().hashCode(), "en")
-                            }
+                        val route = preferences(this@BehaviorMonitorService).getString("route", "shizuku")
+                        val result = if(route == "root") RootShell.behavior(this@BehaviorMonitorService, name)
+                        else {
+                            val service = remote
+                            if(service == null) { state(name,"disconnected"); continue }
+                            service.execute("behavior-live", JSONObject().put("pkg",name)
+                                .put("ack",acknowledgements[name].orEmpty()).toString(), user, "en")
                         }
-                        check(result.getInt("exit") == 0 && !result.getBoolean("truncated") && !result.getBoolean("timedOut")) {
-                            result.getString("output").orEmpty().take(600)
+                        if(result.getInt("exit") != 0 || result.getBoolean("truncated") || result.getBoolean("timedOut")) {
+                            state(name, result.getString("state","error"), result.getString("output").orEmpty().take(1000))
+                            continue
                         }
-                        if(!stopped && name in targets(this@BehaviorMonitorService)) store.importSnapshot(name, result.getString("stdout", result.getString("output").orEmpty()), started)
-                        report(getString(R.string.behavior_collecting), name)
-                    } catch(e: Exception) { report(getString(R.string.behavior_unavailable) + "\n" + (e.cause?.message ?: e.message).orEmpty().take(600), name) }
+                        val text = result.getString("stdout", result.getString("output").orEmpty())
+                        val data = JSONObject(text)
+                        if(stopped || name !in targets(this@BehaviorMonitorService)) continue
+                        store.importSnapshot(name, text, started)
+                        // Acknowledge only after the local transaction commits; failed imports replay safely.
+                        acknowledgements[name] = data.optString("ack")
+                        val live = data.optString("source") == "appops_live"
+                        val limited = data.optInt("dropped") > 0
+                        state(name, if(limited) "limited" else if(live) "live" else "snapshot",
+                            if(route == "root") "root_snapshot" else data.optString("fallback"),
+                            if(live) "live" else "snapshot", true)
+                        nextRead[name] = android.os.SystemClock.elapsedRealtime() +
+                            if(data.optBoolean("more")) 200L else if(live) 3000L else 15000L
+                    } catch(e: Exception) {
+                        val cause = e.cause ?: e
+                        val code = when(cause) {
+                            is android.os.DeadObjectException -> "disconnected"
+                            is NoSuchMethodException, is ClassNotFoundException, is UnsupportedOperationException -> "unsupported"
+                            else -> "error"
+                        }
+                        state(name, code, cause.message.orEmpty().take(1000))
+                    }
                 }
-                if(!stopped) main.postDelayed(this, 15_000)
+                if(!stopped) main.postDelayed(this, 1000)
             }
         }
-    }
-    private fun report(text: String, name: String? = null) {
-        val edit = preferences(this).edit().putString("status", text)
-        if(name == null) targets(this).forEach { edit.putString("status_$it",text) }
-        else edit.putString("status_$name",text)
-        edit.apply()
     }
     override fun attachBaseContext(base: Context) {
         val selected = base.getSharedPreferences("settings", MODE_PRIVATE).getString("language", "system")
@@ -75,6 +111,7 @@ class BehaviorMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        setAll("connecting")
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel("behavior", getString(R.string.behavior_title), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -87,7 +124,7 @@ class BehaviorMonitorService : Service() {
                 check(Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED)
                 Shizuku.bindUserService(args, connection)
                 bound = true
-            }.onFailure { report(getString(R.string.behavior_connection_lost)) }
+            }.onFailure { setAll("disconnected") }
         }
         main.postDelayed(tick, 1000)
     }
@@ -106,7 +143,7 @@ class BehaviorMonitorService : Service() {
         if(bound) runCatching { Shizuku.unbindUserService(args, connection, true) }
         executor.execute { store.close() }
         executor.shutdown()
-        report(getString(R.string.behavior_stopped))
+        setAll("stopped")
         super.onDestroy()
     }
     companion object {

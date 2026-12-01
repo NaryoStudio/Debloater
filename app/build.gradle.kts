@@ -10,8 +10,8 @@ android {
         applicationId = "com.naryo.debloater"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "0.9.3-preview.2"
+        versionCode = 26
+        versionName = "0.9.3-preview.3"
     }
 
     buildFeatures {
@@ -20,6 +20,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }

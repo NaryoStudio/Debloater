@@ -19,6 +19,27 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
             setLocale(if (language == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)
         }
         val localized = context.createConfigurationContext(config)
+        if (operation == "behavior-live" || operation == "behavior-stop") {
+            check(Binder.getCallingUid() == context.applicationInfo.uid)
+            require(expectedUser >= 0)
+            val request = org.json.JSONObject(packageName)
+            val name = request.getString("pkg")
+            require(packageNamePattern.matches(name))
+            return try {
+                Bundle().apply {
+                    putInt("exit", 0)
+                    if (operation == "behavior-stop") BehaviorLive.stop(name, expectedUser)
+                    else putString("output", BehaviorLive.read(context, name, expectedUser, request.optString("ack")))
+                }
+            } catch (error: Exception) {
+                Bundle().apply {
+                    putInt("exit", 1)
+                    putString("state", if(error is NoSuchMethodException || error is ClassNotFoundException ||
+                        error is UnsupportedOperationException) "unsupported" else "error")
+                    putString("output", (error.cause?.message ?: error.message ?: error.javaClass.simpleName).take(1000))
+                }
+            }
+        }
         if (operation == "behavior-snapshot") {
             check(Binder.getCallingUid() == context.applicationInfo.uid)
             require(expectedUser >= 0)
