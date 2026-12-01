@@ -1,10 +1,10 @@
-> v0.9.3 开发预览 / Development preview: [应用行为指南 / App activity guide](docs/BEHAVIOR_GUIDE.md)。正式版说明仍为 v0.9.2。
+> v0.9.3 正式版 / Stable release: [应用行为指南 / App activity guide](docs/BEHAVIOR_GUIDE.md).
 
 # Debloater
 
 [简体中文](#简体中文) · [English](#english) · [APK / GitHub Releases](https://github.com/emilwang0508/Debloater/releases) · [历史指南 / Archived guides](docs/README.md)
 
-当前版本 / Current version **0.9.2** · `com.naryo.debloater`
+当前版本 / Current version **0.9.3** · `com.naryo.debloater`
 
 [Root 用户使用指南 / Root user guide](docs/ROOT_GUIDE.md)
 
@@ -53,9 +53,13 @@ Debloater 通过 Shizuku 管理 Android 应用，并提供可选的 Root 当前�
 - **应用日志**，按当前用户的应用 UID 筛选；共享 UID 时可能包含其他应用。
 - **进程退出记录**，需要 Android 11 及以上，系统输出可能含同包名的其他 Android 用户。
 
-页面显示来源、读取时间、退出码和原始内容，支持刷新和复制。记录覆盖范围取决于系统缓存、读取权限、Android 版本和厂商实现。
+页面显示来源、读取时间、退出码和原始内容，支持刷新和复制；来源切换采用标签，范围说明可展开，日志区和底部操作栏分层显示。记录覆盖范围取决于系统缓存、读取权限、Android 版本和厂商实现。
 
 应用管理、ADB Shell 和系统查询快照共用**最近 50 条本地记录**，重启应用后仍保留，超过后移除最旧记录。保存命令、输出、错误输出、退出码、耗时和超时状态，过长输出会截断并标注。旧版记录继续可读。侧边栏可查看全部记录，应用详情只展示对应应用记录，支持筛选、导出 JSON、清空和进入可用的恢复操作。
+
+### 应用行为监测
+
+在应用详情 → 记录与诊断 → 应用行为查看所选应用的系统访问观察记录。Shizuku 通道优先尝试实时监听，不支持时使用快照；Root 通道使用快照。页面提供采集状态、时间范围、类别筛选、统计卡片和活动趋势，记录按时间线展示并可展开更多。统计是系统保存的观察记录，不代表实际访问次数，也不能还原数据内容或用途。详情见[应用行为指南](docs/BEHAVIOR_GUIDE.md)。
 
 ### 进阶工具与 ADB Shell
 
@@ -117,9 +121,13 @@ App details → History and diagnostics → System records opens a third-level p
 - **App logs**, filtered by the app UID in the current user. Shared UIDs can include other apps.
 - **Process exit history**, on Android 11 or later. Output can include the same package in other Android users.
 
-The page shows source, read time, exit status, and raw content, with refresh and copy. Availability depends on retained buffers, access, Android version, and vendor implementation.
+The page shows source, read time, exit status, and raw content, with refresh and copy. Source filters use chips, scope notes expand on demand, and the log panel is separated from fixed bottom actions. Availability depends on retained buffers, access, Android version, and vendor implementation.
 
 App actions, ADB Shell, and system query snapshots share the **latest 50 persistent local entries**. Older entries are removed automatically. Logs retain commands, output, stderr, exit codes, elapsed time, and timeout state. Long output is truncated with a marker. Older-format entries remain readable. Open all records from the drawer or app-specific records from details, then filter, export JSON, clear history, or use available recovery actions.
+
+### App activity monitoring
+
+Open App details → Records and diagnostics → App activity to review system-reported access observations. Shizuku attempts live listeners first and falls back to snapshots; the Root route uses snapshots. The page includes collection status, time ranges, category filters, metric cards, an activity trend, and an expandable timeline. Counts are saved observations, not actual access totals, and do not reveal content or purpose. See the [App activity guide](docs/BEHAVIOR_GUIDE.md).
 
 ### Advanced tools and ADB Shell
 
