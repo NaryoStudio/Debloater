@@ -22,9 +22,16 @@ class PackageService(private val context: Context) : IPackageService.Stub() {
         if (operation == "behavior-snapshot") {
             check(Binder.getCallingUid() == context.applicationInfo.uid)
             require(expectedUser >= 0)
-            return Bundle().apply {
-                putInt("exit", 0)
-                putString("output", BehaviorSnapshot.read(context, packageName, expectedUser))
+            return try {
+                Bundle().apply {
+                    putInt("exit", 0)
+                    putString("output", BehaviorSnapshot.read(context, packageName, expectedUser))
+                }
+            } catch (error: Exception) {
+                Bundle().apply {
+                    putInt("exit", 1)
+                    putString("output", (error.cause?.message ?: error.message ?: error.javaClass.simpleName).take(1000))
+                }
             }
         }
         if (operation == "root-probe" || operation == "root-uninstall") {
