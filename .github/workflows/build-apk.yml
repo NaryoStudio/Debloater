@@ -80,7 +80,7 @@ jobs:
         with:
           gradle-version: '9.3.1'
       - name: Build and check APKs for E2E
-        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest lintDebug checkLiveNote
+        run: gradle --no-daemon assembleDebug assembleDebugAndroidTest lintDebug checkLiveNote testDebugUnitTest
       - name: Download pinned official Shizuku test fixture
         run: curl --fail --location --retry 3 https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk -o "$RUNNER_TEMP/shizuku.apk"
       - name: Enable emulator acceleration

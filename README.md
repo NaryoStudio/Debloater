@@ -2,7 +2,7 @@
 
 # Debloater
 
-[简体中文](#简体中文) · [English](#english) · [APK / GitHub Releases](https://github.com/emilwang0508/Debloater/releases) · [历史指南 / Archived guides](docs/README.md)
+[简体中文](#简体中文) · [English](#english) · [APK / GitHub Releases](https://github.com/NaryoStudio/Debloater/releases) · [历史指南 / Archived guides](docs/README.md)
 
 当前版本 / Current version **0.9.3** · `com.naryo.debloater`
 
@@ -14,7 +14,7 @@ Debloater 通过 Shizuku 管理 Android 应用，并提供可选的 Root 当前�
 
 ### 安装与授权
 
-1. 从 [GitHub Releases](https://github.com/emilwang0508/Debloater/releases) 的 Assets 下载所需版本 APK。开发预览包由开发分支单独提供，公开版本以发布页为准。
+1. 从 [GitHub Releases](https://github.com/NaryoStudio/Debloater/releases) 的 Assets 下载所需版本 APK。开发预览包由开发分支单独提供，公开版本以发布页为准。
 2. 启动 Shizuku 13 或更新版本，在 Debloater 中完成授权。首页使用一行显示 Shizuku 和 Root 状态，Shizuku 已授权时隐藏授权按钮。
 3. 有 Root 的设备可在超级用户管理器中允许 Debloater。应用首次启动、返回前台时检测 Root，5 秒内的重复触发会合并。点击 Root 状态可查看检测日志或重试。检测可能显示超级用户授权请求。
 4. KernelSU 需要为 Debloater 单独开启超级用户授权。检测优先直接执行标准 su 路径，保留命令路径、退出码与输出。应用自身无法获得 Root 时，也会检测已授权 Shizuku 环境中的 Root 能力；成功时状态标明通过 Shizuku，并沿用同一环境执行 Root 卸载。
@@ -82,7 +82,7 @@ Debloater manages Android apps through Shizuku, with optional Root-based uninsta
 
 ### Installation and access
 
-1. Download an APK from Assets on [GitHub Releases](https://github.com/emilwang0508/Debloater/releases). Development previews are provided separately from the development branch.
+1. Download an APK from Assets on [GitHub Releases](https://github.com/NaryoStudio/Debloater/releases). Development previews are provided separately from the development branch.
 2. Start Shizuku 13 or newer and grant Debloater access. One compact row shows Shizuku and Root status. Authorize is hidden once Shizuku permission is granted.
 3. On rooted devices, allow Debloater in the superuser manager. Root is checked at startup and on return to the foreground, with a five-second debounce. Tap Root status for diagnostics or to retry. A check may display a superuser access request.
 4. KernelSU needs a separate Superuser grant for Debloater. Detection executes standard su paths and records paths, exit codes, and output. If the app process cannot obtain Root, it also checks Root access in the authorized Shizuku environment. Delegated access is labeled via Shizuku and used consistently for Root uninstallation.
